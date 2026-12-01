@@ -22,6 +22,7 @@
         "@inertiajs/vue3": "^3.11.0",
         "@lucide/vue": "^1.72.0",
         "@playwright/test": "^1.65.0",
+        "@tailwindcss/typography": "^0.5.20",
         "@tailwindcss/vite": "^4.3.5",
         "@vitejs/plugin-vue": "^6.0.11",
         "concurrently": "^10.0.7",
