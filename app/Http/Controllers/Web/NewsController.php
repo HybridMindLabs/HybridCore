@@ -10,23 +10,21 @@ use App\Models\NewsComment;
 use App\Models\NewsTag;
 use App\Support\HeadingAnchors;
 use App\Support\HtmlSanitizer;
+use App\Support\SafeMarkdown;
 use App\Support\Seo;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
-use League\CommonMark\CommonMarkConverter;
+use League\CommonMark\MarkdownConverter;
 
 class NewsController extends Controller
 {
-    private CommonMarkConverter $markdown;
+    private MarkdownConverter $markdown;
 
     public function __construct()
     {
-        // Same settings the Pages controller uses, so both bodies behave alike.
-        $this->markdown = new CommonMarkConverter([
-            'html_input' => 'strip',
-            'allow_unsafe_links' => false,
-        ]);
+        // The site-wide converter, so the article renders like the editor's preview.
+        $this->markdown = SafeMarkdown::converter();
     }
 
     public function index(Request $request): \Inertia\Response

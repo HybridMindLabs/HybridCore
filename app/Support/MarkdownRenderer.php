@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use League\CommonMark\CommonMarkConverter;
+use League\CommonMark\MarkdownConverter;
 
 /**
  * Markdown to HTML, with anchored headings and a table of contents.
@@ -16,14 +16,11 @@ class MarkdownRenderer
     /** Marks the wrapper the parser needs but the output must not keep. */
     private const ROOT_ID = 'hc-md-root';
 
-    private CommonMarkConverter $converter;
+    private MarkdownConverter $converter;
 
     public function __construct()
     {
-        $this->converter = new CommonMarkConverter([
-            'html_input' => 'strip',
-            'allow_unsafe_links' => false,
-        ]);
+        $this->converter = SafeMarkdown::converter();
     }
 
     public function toHtml(?string $markdown): string

@@ -6,21 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Page;
 use App\Services\Extensions\Registries\PageBlockRegistry;
 use App\Support\HtmlSanitizer;
+use App\Support\SafeMarkdown;
 use App\Support\Seo;
 use Inertia\Inertia;
 use Inertia\Response;
-use League\CommonMark\CommonMarkConverter;
+use League\CommonMark\MarkdownConverter;
 
 class PageController extends Controller
 {
-    private CommonMarkConverter $markdown;
+    private MarkdownConverter $markdown;
 
     public function __construct()
     {
-        $this->markdown = new CommonMarkConverter([
-            'html_input' => 'strip',
-            'allow_unsafe_links' => false,
-        ]);
+        $this->markdown = SafeMarkdown::converter();
     }
 
     public function show(string $slug, PageBlockRegistry $blocks): Response

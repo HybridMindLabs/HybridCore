@@ -56,6 +56,26 @@ class NewsShowTest extends TestCase
             );
     }
 
+    /**
+     * The editor previews with GitHub-flavoured markdown where a single newline
+     * is a line break; the article has to render the same way, or lines written
+     * one under another run together into a wall of text.
+     */
+    public function test_a_markdown_article_renders_like_the_editor_preview(): void
+    {
+        $this->article("First line\nSecond line\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n~~old~~ https://example.com\n\n<script>alert(1)</script>");
+
+        $this->get(route('news.show', 'season-one-begins'))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('article.body', fn (string $body) => str_contains($body, "First line<br>\nSecond line")
+                    && str_contains($body, '<table>')
+                    && str_contains($body, '<del>old</del>')
+                    && str_contains($body, '<a href="https://example.com">')
+                    && ! str_contains($body, '<script'))
+            );
+    }
+
     public function test_an_html_article_is_passed_through_untouched(): void
     {
         $this->article('<p>Already <em>HTML</em>.</p>', 'html');
