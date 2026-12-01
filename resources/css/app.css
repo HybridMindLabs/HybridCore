@@ -204,9 +204,15 @@ html:not(.dark), html:not(.dark) body {
     0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
     50%      { transform: translate3d(3%, 4%, 0) scale(1.08); }
 }
+/* The soft edge comes from a radial mask, not filter: blur(). A 100px+ blur
+   on a moving layer is re-run by the GPU every frame and dropped the home
+   page to ~40fps (and lower under anything with backdrop-filter above it);
+   a mask is rasterised once and the drift stays a cheap transform. */
 .hc-hero-glow {
     animation: hc-hero-drift 18s ease-in-out infinite;
     will-change: transform;
+    filter: none;
+    mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
 }
 .hc-hero-glow--slow {
     animation-duration: 26s;
