@@ -10,6 +10,7 @@ import PublicLayout from '@/layouts/PublicLayout.vue';
 import Breadcrumb from '@/components/UI/Breadcrumb.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import { badgeIcon, badgeText } from '@/lib/achievements';
 
 interface Role { name: string; color: string; icon: string }
 interface Member {
@@ -42,22 +43,18 @@ const liveOnlineCount = ref(props.online_count ?? 0);
 
 /** Translated name for an achievement, falling back to the slug if a key is missing. */
 function badgeLabel(slug: string): string {
-    const key = `achievements.${slug}.label`;
-    const label = t(key);
-    return label === key ? slug : label;
+    return badgeText(t, slug, 'label') ?? slug;
 }
 
 function badgeDescription(slug: string): string {
-    const key = `achievements.${slug}.description`;
-    const description = t(key);
-    return description === key ? badgeLabel(slug) : description;
+    return badgeText(t, slug, 'description') ?? badgeLabel(slug);
 }
 
 /** Two named badges fit a card; the rest collapse into a "+N" with a tooltip. */
 function visibleBadges(member: Member) {
     return member.achievements.slice(0, 2).map(slug => ({
         slug,
-        icon: achievementIcons[slug] ?? BadgeCheck,
+        icon: achievementIcons[slug] ?? badgeIcon(slug) ?? BadgeCheck,
         label: badgeLabel(slug),
         description: badgeDescription(slug),
     }));

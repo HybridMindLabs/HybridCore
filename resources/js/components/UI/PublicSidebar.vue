@@ -10,6 +10,7 @@ import {
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import { badgeIcon, badgeText } from '@/lib/achievements';
 
 interface Viewer {
     banner: string | null;
@@ -64,20 +65,17 @@ const btnBorder = computed(() => dark.value
     : 'border-zinc-200   text-zinc-500 hover:border-zinc-300 hover:text-zinc-800 hover:bg-zinc-50');
 
 function achievementLabel(slug: string): string {
-    const key = 'achievements.' + slug + '.label';
-    const label = t(key);
-    // Fall back to the raw slug if the translation is missing, so a new badge
+    // Fall back to the raw slug if no translation exists, so a new badge
     // still shows something meaningful instead of the dotted key.
-    return label === key ? slug.replace(/_/g, ' ') : label;
+    return badgeText(t, slug, 'label') ?? slug.replace(/_/g, ' ');
 }
 
 function activityLabel(item: CommunityActivityItem): string {
     // Extension rows carry a pre-localized `text`.
     if (item.text) return item.text;
     if (item.type === 'badge') {
-        const key = 'achievements.' + String(item.params.badge_slug) + '.label';
-        const badge = t(key);
-        return t('home.activity_badge', { badge: badge === key ? String(item.params.badge_slug) : badge });
+        const slug = String(item.params.badge_slug);
+        return t('home.activity_badge', { badge: badgeText(t, slug, 'label') ?? slug });
     }
     if (item.type === 'review') {
         return t('home.activity_review', { name: String(item.params.name), rating: String(item.params.rating) });
@@ -191,7 +189,7 @@ const quickLinks = computed(() => {
                             <span v-for="slug in viewer.achievements.slice(0, 6)" :key="slug"
                                 class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border border-amber-500/20 bg-amber-500/10"
                                 :title="achievementLabel(slug)">
-                                <component :is="achievementIcons[slug] ?? Trophy" :size="14" :stroke-width="1.8" class="text-amber-500 dark:text-amber-400" />
+                                <component :is="achievementIcons[slug] ?? badgeIcon(slug) ?? Trophy" :size="14" :stroke-width="1.8" class="text-amber-500 dark:text-amber-400" />
                             </span>
                             <span v-if="viewer.achievements.length > 6"
                                 class="h-7 px-2 rounded-lg flex items-center text-[11px] font-semibold" :class="[iconBg, textSec]">

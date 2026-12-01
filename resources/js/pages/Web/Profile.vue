@@ -13,6 +13,7 @@ import ExtensionSlot from '@/components/Core/ExtensionSlot.vue';
 import Breadcrumb from '@/components/UI/Breadcrumb.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import { badgeIcon, badgeText } from '@/lib/achievements';
 import { computed, reactive, ref } from 'vue';
 
 interface Role { name: string; color: string; icon: string }
@@ -137,15 +138,11 @@ const achievementMeta: Record<string, { icon: unknown; color: string }> = {
 };
 
 function badgeLabel(slug: string): string {
-    const key = 'achievements.' + slug + '.label';
-    const translated = t(key);
-    return translated === key ? slug : translated;
+    return badgeText(t, slug, 'label') ?? slug;
 }
 
 function badgeDescription(slug: string): string {
-    const key = 'achievements.' + slug + '.description';
-    const translated = t(key);
-    return translated === key ? '' : translated;
+    return badgeText(t, slug, 'description') ?? '';
 }
 
 function formatAwardedAt(date: string): string {
@@ -405,7 +402,7 @@ function toggleBlock() {
                             :class="dark ? 'border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700' : 'border-zinc-200 bg-zinc-50 text-zinc-500 hover:border-zinc-300'">
                             <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
                                 :style="{ backgroundColor: (achievementMeta[ach.slug]?.color ?? '#71717a') + '1c' }">
-                                <component :is="achievementMeta[ach.slug]?.icon ?? Trophy" :size="14" :stroke-width="2"
+                                <component :is="achievementMeta[ach.slug]?.icon ?? badgeIcon(ach.slug) ?? Trophy" :size="14" :stroke-width="2"
                                     :style="{ color: achievementMeta[ach.slug]?.color }" />
                             </span>
                             <span class="flex flex-col leading-tight">

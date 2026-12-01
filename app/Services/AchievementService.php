@@ -52,6 +52,34 @@ class AchievementService
         'popular' => ['label' => 'Popular',       'description' => 'Followed by '.self::POPULAR_FOLLOWER_COUNT.' or more members.', 'icon' => 'Heart'],
     ];
 
+    /**
+     * Register a badge from an extension. Use "{namespace}.{key}" as the slug
+     * and translate it under ext.{namespace}.achievements.{key}.label and
+     * .description; the icon is a Lucide name the frontend knows
+     * (resources/js/lib/achievements.ts).
+     */
+    public static function define(string $slug, string $label, string $description, string $icon): void
+    {
+        self::$definitions[$slug] = ['label' => $label, 'description' => $description, 'icon' => $icon];
+    }
+
+    /**
+     * Icon names of the badges extensions added, for the frontend.
+     *
+     * @return array<string, string>
+     */
+    public static function extensionIcons(): array
+    {
+        $icons = [];
+        foreach (self::$definitions as $slug => $definition) {
+            if (str_contains($slug, '.')) {
+                $icons[$slug] = $definition['icon'];
+            }
+        }
+
+        return $icons;
+    }
+
     public function award(User $user, string $slug): bool
     {
         if (! isset(self::$definitions[$slug])) {

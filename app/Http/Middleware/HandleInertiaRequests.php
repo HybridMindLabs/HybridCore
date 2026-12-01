@@ -11,6 +11,7 @@ use App\Models\LegalPage;
 use App\Models\Menu;
 use App\Models\Server;
 use App\Models\User;
+use App\Services\AchievementService;
 use App\Services\Auth\OAuthProviderRegistry;
 use App\Services\Extensions\Registries\AccountTabRegistry;
 use App\Services\Extensions\Registries\FilterRegistry;
@@ -320,6 +321,8 @@ class HandleInertiaRequests extends Middleware
                     ? $this->locales->adminSwitcherEnabled()
                     : $this->locales->publicSwitcherEnabled(),
             ],
+            // Icons for badges that extensions add (core badges have their own maps).
+            'achievementIcons' => fn () => AchievementService::extensionIcons(),
             'translations' => fn () => [
                 'auth' => trans('auth'),
                 'account' => trans('account'),
