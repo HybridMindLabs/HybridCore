@@ -35,6 +35,7 @@ return [
 
     /* Public navbar */
     'nav_home' => 'Home',
+    'more' => 'More',
     'language' => 'Language',
     'nav_servers' => 'Servers',
     'nav_rules' => 'Rules',

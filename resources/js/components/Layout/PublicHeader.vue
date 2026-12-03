@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, LogOut, Menu, Moon, Sun, User, X } from '@lucide/vue';
+import { LogOut, Menu, Moon, Sun, User, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import SocialLinks from '@/components/UI/SocialLinks.vue';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
 import { safeUrl } from '@/lib/safeUrl';
 import HeaderLanguageMenu from './HeaderLanguageMenu.vue';
+import HeaderNav from './HeaderNav.vue';
 import HeaderNotifications from './HeaderNotifications.vue';
 import HeaderUserMenu from './HeaderUserMenu.vue';
 import { publicNavIcon, usePublicNav, type SharedProps } from './usePublicNav';
@@ -25,10 +26,6 @@ function logout() {
     mobileOpen.value = false;
     router.post(route('logout'));
 }
-
-const linkClass = (active: boolean) => active
-    ? (dark.value ? 'text-white bg-zinc-800/70' : 'text-zinc-900 bg-zinc-100')
-    : (dark.value ? 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/40' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100/70');
 
 const mobileLink = computed(() => dark.value
     ? 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60'
@@ -53,57 +50,11 @@ const iconButton = computed(() => dark.value
                 </span>
             </Link>
 
-            <!-- Desktop nav -->
-            <nav class="hidden md:flex items-center gap-0.5 flex-1" :aria-label="t('navigation.nav_home')">
-                <a v-for="link in navLinks" :key="link.key" :href="link.href"
-                    :aria-current="isActive(link.href) ? 'page' : undefined"
-                    class="group relative flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-lg outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-hc-accent/50"
-                    :class="linkClass(isActive(link.href))">
-                    <component :is="link.icon" :size="14" :stroke-width="1.75" class="transition-transform duration-200 group-hover:-translate-y-px" aria-hidden="true" />
-                    {{ t('navigation.' + link.key) }}
-                    <span v-if="isActive(link.href)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
-                </a>
-
-                <!-- Extension-registered public links -->
-                <a v-for="item in publicNav" :key="item.url" :href="safeUrl(item.url)"
-                    :aria-current="isActive(item.url) ? 'page' : undefined"
-                    class="group relative flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-lg outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-hc-accent/50"
-                    :class="linkClass(isActive(item.url))">
-                    <component :is="publicNavIcon(item.icon)" :size="14" :stroke-width="1.75" class="transition-transform duration-200 group-hover:-translate-y-px" aria-hidden="true" />
-                    {{ item.label }}
-                    <span v-if="isActive(item.url)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
-                </a>
-
-                <!-- Admin-managed header menu. focus-within keeps a submenu reachable by keyboard. -->
-                <template v-for="item in headerMenu" :key="item.label">
-                    <div v-if="item.children?.length" class="relative group">
-                        <button type="button" aria-haspopup="true"
-                            class="flex items-center gap-1 px-3 py-2 text-[13px] font-medium rounded-lg outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-hc-accent/50"
-                            :class="linkClass(false)">
-                            {{ item.label }}
-                            <ChevronDown :size="11" :stroke-width="2" class="transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" aria-hidden="true" />
-                        </button>
-                        <div class="absolute top-full left-0 mt-1.5 min-w-[180px] rounded-xl border shadow-xl py-1.5 z-50
-                                    opacity-0 invisible -translate-y-1
-                                    group-hover:opacity-100 group-hover:visible group-hover:translate-y-0
-                                    group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0
-                                    transition-all duration-200"
-                            :class="dark ? 'bg-zinc-900/95 backdrop-blur-xl border-zinc-800 shadow-black/50' : 'bg-white/95 backdrop-blur-xl border-zinc-200 shadow-zinc-300/40'">
-                            <a v-for="child in item.children" :key="child.label" :href="safeUrl(child.url)" :target="child.target"
-                                :rel="child.target === '_blank' ? 'noopener noreferrer' : undefined"
-                                class="block px-3.5 py-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hc-accent/50"
-                                :class="dark ? 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50'">{{ child.label }}</a>
-                        </div>
-                    </div>
-                    <a v-else :href="safeUrl(item.url)" :target="item.target"
-                        :rel="item.target === '_blank' ? 'noopener noreferrer' : undefined"
-                        class="px-3 py-2 text-[13px] font-medium rounded-lg outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-hc-accent/50"
-                        :class="linkClass(false)">{{ item.label }}</a>
-                </template>
-            </nav>
+            <!-- Desktop nav: what does not fit moves into "More". -->
+            <HeaderNav />
 
             <!-- Right side -->
-            <div class="flex items-center gap-2 ml-auto shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                 <SocialLinks class="hidden lg:flex mr-1" />
                 <HeaderLanguageMenu />
 
@@ -130,7 +81,7 @@ const iconButton = computed(() => dark.value
                         {{ t('home.create_account') }}
                     </Link>
                     <Link :href="route('login')"
-                        class="px-4 py-1.5 text-[13px] font-medium rounded-md bg-hc-accent text-hc-base hover:bg-hc-accent-hover transition-colors">
+                        class="px-3 sm:px-4 py-1.5 text-[13px] font-medium rounded-md bg-hc-accent text-hc-base hover:bg-hc-accent-hover transition-colors">
                         {{ t('home.login') }}
                     </Link>
                 </template>

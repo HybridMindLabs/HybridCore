@@ -39,8 +39,9 @@ function select(code: string) {
             @click.stop="open = !open"
             @keydown.escape="open = false">
             <FlagIcon :code="currentLocale" />
-            {{ currentLocale }}
-            <ChevronDown :size="11" :stroke-width="2.5" class="transition-transform duration-200" :class="open ? 'rotate-180' : ''" aria-hidden="true" />
+            <!-- Phones get just the flag: the header has no room for more. -->
+            <span class="hidden sm:inline">{{ currentLocale }}</span>
+            <ChevronDown :size="11" :stroke-width="2.5" class="hidden transition-transform duration-200 sm:block" :class="open ? 'rotate-180' : ''" aria-hidden="true" />
         </button>
 
         <transition
