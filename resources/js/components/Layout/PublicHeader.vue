@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { LogOut, Menu, Moon, Sun, User, X } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import SocialLinks from '@/components/UI/SocialLinks.vue';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
-import { safeUrl } from '@/lib/safeUrl';
 import HeaderLanguageMenu from './HeaderLanguageMenu.vue';
 import HeaderNav from './HeaderNav.vue';
+import NavBadges from './NavBadges.vue';
 import HeaderNotifications from './HeaderNotifications.vue';
 import HeaderUserMenu from './HeaderUserMenu.vue';
-import { publicNavIcon, usePublicNav, type SharedProps } from './usePublicNav';
+import { usePublicNav, type SharedProps } from './usePublicNav';
 
 const { t } = useLocale();
 const { theme, toggle: toggleTheme } = useTheme();
@@ -18,9 +18,31 @@ const dark = computed(() => theme.value === 'dark');
 const page = usePage<SharedProps>();
 const user = computed(() => page.props.auth?.user ?? null);
 
-const { navLinks, isActive, publicNav, headerMenu } = usePublicNav();
+const { isActive, navTree } = usePublicNav();
 
 const mobileOpen = ref(false);
+
+/**
+ * The header slims down once the page is scrolled, leaving more room for the
+ * content. Two thresholds, so it does not flicker while hovering around one.
+ */
+const scrolled = ref(false);
+let ticking = false;
+function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+        const y = window.scrollY;
+        if (!scrolled.value && y > 48) scrolled.value = true;
+        else if (scrolled.value && y < 8) scrolled.value = false;
+        ticking = false;
+    });
+}
+onMounted(() => {
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+});
+onUnmounted(() => window.removeEventListener('scroll', onScroll));
 
 function logout() {
     mobileOpen.value = false;
@@ -37,9 +59,12 @@ const iconButton = computed(() => dark.value
 </script>
 
 <template>
-    <header class="sticky top-0 z-50 border-b backdrop-blur-xl transition-colors duration-200"
-        :class="dark ? 'border-zinc-800/60 bg-[#09090b]/80' : 'border-zinc-200/70 bg-white/80'">
-        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-6">
+    <header class="sticky top-0 z-50 border-b backdrop-blur-xl transition-[background-color,box-shadow,border-color] duration-300"
+        :class="scrolled
+            ? (dark ? 'border-zinc-800 bg-[#09090b]/92 shadow-lg shadow-black/30' : 'border-zinc-200 bg-white/92 shadow-md shadow-zinc-900/5')
+            : (dark ? 'border-zinc-800/60 bg-[#09090b]/80' : 'border-zinc-200/70 bg-white/80')">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 flex items-center gap-6 transition-[height] duration-300 ease-out"
+            :class="scrolled ? 'h-12' : 'h-16'">
 
             <!-- Brand — a plain wordmark until the owner uploads a real logo. -->
             <Link :href="route('home')"
@@ -102,25 +127,22 @@ const iconButton = computed(() => dark.value
         <nav v-if="mobileOpen" id="mobile-menu" class="md:hidden border-t px-4 py-3 flex flex-col gap-0.5"
             :class="dark ? 'border-zinc-800 bg-[#09090b]' : 'border-zinc-200 bg-white'"
             :aria-label="t('navigation.nav_home')">
-            <a v-for="link in navLinks" :key="link.key" :href="link.href"
-                :aria-current="isActive(link.href) ? 'page' : undefined"
-                class="flex items-center gap-2.5 px-3 py-2.5 text-[13px] rounded-md transition-colors" :class="mobileLink"
-                @click="mobileOpen = false">
-                <component :is="link.icon" :size="14" :stroke-width="1.75" aria-hidden="true" />
-                {{ t('navigation.' + link.key) }}
-            </a>
-            <a v-for="item in publicNav" :key="item.url" :href="safeUrl(item.url)"
-                class="flex items-center gap-2.5 px-3 py-2.5 text-[13px] rounded-md transition-colors" :class="mobileLink"
-                @click="mobileOpen = false">
-                <component :is="publicNavIcon(item.icon)" :size="14" :stroke-width="1.75" aria-hidden="true" />
-                {{ item.label }}
-            </a>
-            <!-- The admin's header menu used to be missing on phones entirely. -->
-            <template v-for="item in headerMenu" :key="item.label">
-                <a v-for="entry in item.children?.length ? item.children : [item]" :key="entry.label" :href="safeUrl(entry.url)" :target="entry.target"
-                    :rel="entry.target === '_blank' ? 'noopener noreferrer' : undefined"
-                    class="flex items-center gap-2.5 px-3 py-2.5 text-[13px] rounded-md transition-colors" :class="mobileLink"
-                    @click="mobileOpen = false">{{ entry.label }}</a>
+            <!-- Same groups as the desktop bar, as headed sections. -->
+            <template v-for="(node, i) in navTree" :key="node.kind === 'link' ? node.link.key : node.key">
+                <div v-if="node.kind === 'group'" class="px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-wider"
+                    :class="dark ? 'text-zinc-500' : 'text-zinc-400'">{{ node.label }}</div>
+                <!-- A link after a group would read as part of it. -->
+                <div v-else-if="navTree[i - 1]?.kind === 'group'" class="mx-3 my-1.5 border-t" :class="dark ? 'border-zinc-800' : 'border-zinc-200'" />
+                <a v-for="link in node.kind === 'link' ? [node.link] : node.items" :key="link.key" :href="link.href" :target="link.target"
+                    :rel="link.target === '_blank' ? 'noopener noreferrer' : undefined"
+                    :aria-current="isActive(link.href) ? 'page' : undefined"
+                    class="flex items-center gap-2.5 px-3 py-2.5 text-[13px] rounded-md transition-colors"
+                    :class="isActive(link.href) ? (dark ? 'text-white bg-zinc-800/70' : 'text-zinc-900 bg-zinc-100') : mobileLink"
+                    @click="mobileOpen = false">
+                    <component :is="link.icon" v-if="link.icon" :size="14" :stroke-width="1.75" aria-hidden="true" />
+                    {{ link.label }}
+                    <NavBadges :live="link.live" :fresh="link.fresh" class="ml-auto" />
+                </a>
             </template>
             <div class="flex items-center gap-3 pt-3 mt-1 border-t" :class="dark ? 'border-zinc-800' : 'border-zinc-200'">
                 <template v-if="!user">

@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\Extensions\Registries\NavigationRegistry;
 use App\Services\Extensions\Registries\PermissionRegistry;
+use App\Services\Extensions\Registries\PublicNavigationRegistry;
 use App\Services\Extensions\Registries\SettingsRegistry;
 use App\Services\Extensions\Registries\WidgetRegistry;
 use Tests\TestCase;
@@ -109,5 +110,23 @@ class ExtensionRegistriesTest extends TestCase
         $settings->register('fake', 'Fake', 'nonexistent.route');
 
         $this->assertCount(1, $settings->compose());
+    }
+
+    public function test_public_links_carry_their_header_group(): void
+    {
+        $nav = new PublicNavigationRegistry;
+        $nav->register('Bans', 'hybridguard.bans');
+        $nav->register('Shop', 'shop.index');
+        $nav->register('Mine', 'mine.index', group: PublicNavigationRegistry::GROUP_INFO);
+        $nav->register('Bad', 'bad.index', group: 'nonsense');
+
+        $groups = array_column($nav->all(), 'group', 'route');
+
+        // Official extensions land in their group without saying so; others
+        // stand alone unless they ask, and an unknown group is ignored.
+        $this->assertSame('servers', $groups['hybridguard.bans']);
+        $this->assertNull($groups['shop.index']);
+        $this->assertSame('info', $groups['mine.index']);
+        $this->assertNull($groups['bad.index']);
     }
 }

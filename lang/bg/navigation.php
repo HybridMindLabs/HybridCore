@@ -40,6 +40,34 @@ return [
     'nav_servers' => 'Сървъри',
     'nav_rules' => 'Правила',
     'nav_contacts' => 'Контакти',
+    'nav_server_list' => 'Списък сървъри',
+    'nav_news' => 'Новини',
+    'nav_members' => 'Членове',
+    'group_servers' => 'Сървъри',
+    'group_community' => 'Общност',
+    'group_info' => 'Информация',
+    'live_count' => ':count онлайн',
+    'fresh' => 'Ново',
+
+    // По един ред под всеки линк в падащите менюта, по име на route.
+    'desc' => [
+        'servers_index' => 'Всички сървъри и кой играе в момента',
+        'news_index' => 'Обновления и обяви',
+        'members_index' => 'Всички в общността',
+        'rules_index' => 'Какво е позволено и какво не',
+        'contact_show' => 'Свържи се с екипа',
+        'hybridguard_bans' => 'Наказани играчи и причините',
+        'stats_hof' => 'Най-добрите играчи за сезона',
+        'vote_index' => 'Гласувай за сървърите и вземи награди',
+        'forum_categories_index' => 'Говори с другите играчи',
+        'tournaments_index' => 'Състезавай се и печели',
+        'giveaways_index' => 'Безплатни награди за членовете',
+        'staff_index' => 'Екипът зад сървърите',
+        'faq_index' => 'Отговори на честите въпроси',
+        'knowledgebase_index' => 'Ръководства и упътвания',
+        'shop_index' => 'Рангове, предмети и екстри',
+        'seasonal_advent' => 'Изненада всеки ден до Коледа',
+    ],
 
     // The mobile header button is an icon on its own, so its name has to be
     // supplied here — without it a screen reader announces only "button".

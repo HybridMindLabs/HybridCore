@@ -9,6 +9,7 @@ use App\Models\Extension;
 use App\Models\Game;
 use App\Models\LegalPage;
 use App\Models\Menu;
+use App\Models\NewsArticle;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\AchievementService;
@@ -29,6 +30,7 @@ use App\Services\Themes\ThemeSettingsResolver;
 use App\Services\TwoFactorPolicy;
 use App\Support\Filters;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -157,7 +159,7 @@ class HandleInertiaRequests extends Middleware
     /**
      * Games hosted here plus a live snapshot, for the public footer.
      *
-     * @return array{games: array<int, array{slug: string, name: string, servers: int, players: int}>, servers_online: int, servers_total: int, players_online: int}
+     * @return array{games: array<int, array{slug: string, name: string, servers: int, players: int}>, servers_online: int, servers_total: int, players_online: int, latest_news_at: string|null}
      */
     private function buildFooter(): array
     {
@@ -191,6 +193,10 @@ class HandleInertiaRequests extends Middleware
             'servers_online' => $online->count(),
             'servers_total' => $servers->count(),
             'players_online' => $online->sum(fn (Server $s) => $s->latestSnapshot->players_online ?? 0),
+            // Lets the header mark News as new until the visitor has seen it.
+            'latest_news_at' => ($latest = NewsArticle::published()->max('published_at'))
+                ? Carbon::parse($latest)->toIso8601String()
+                : null,
         ];
     }
 

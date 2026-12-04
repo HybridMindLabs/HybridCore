@@ -40,6 +40,34 @@ return [
     'nav_servers' => 'Servers',
     'nav_rules' => 'Rules',
     'nav_contacts' => 'Contacts',
+    'nav_server_list' => 'Server list',
+    'nav_news' => 'News',
+    'nav_members' => 'Members',
+    'group_servers' => 'Servers',
+    'group_community' => 'Community',
+    'group_info' => 'Info',
+    'live_count' => ':count online',
+    'fresh' => 'New',
+
+    // One line under each link in the header dropdowns, by route name.
+    'desc' => [
+        'servers_index' => 'Every server and who is playing',
+        'news_index' => 'Updates and announcements',
+        'members_index' => 'Everyone in the community',
+        'rules_index' => 'What is and is not allowed',
+        'contact_show' => 'Get in touch with the team',
+        'hybridguard_bans' => 'Banned players and the reasons',
+        'stats_hof' => 'The season’s top players',
+        'vote_index' => 'Vote for the servers, get rewards',
+        'forum_categories_index' => 'Talk with other players',
+        'tournaments_index' => 'Compete and win',
+        'giveaways_index' => 'Free prizes for members',
+        'staff_index' => 'The team behind the servers',
+        'faq_index' => 'Answers to common questions',
+        'knowledgebase_index' => 'Guides and how-tos',
+        'shop_index' => 'Ranks, items and perks',
+        'seasonal_advent' => 'A surprise every day until Christmas',
+    ],
 
     // The mobile header button is an icon on its own, so its name has to be
     // supplied here — without it a screen reader announces only "button".

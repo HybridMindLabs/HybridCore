@@ -1,55 +1,59 @@
 <script setup lang="ts">
 import { ChevronDown, MoreHorizontal } from '@lucide/vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useClickOutside } from '@/composables/useClickOutside';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
-import { safeUrl } from '@/lib/safeUrl';
-import { publicNavIcon, usePublicNav } from './usePublicNav';
+import NavBadges from './NavBadges.vue';
+import NavDropdownItem from './NavDropdownItem.vue';
+import { usePublicNav, type NavNode } from './usePublicNav';
 
 /**
- * Desktop navigation that never wraps or overflows: as many links as fit stay
- * in the bar, the rest move into a "More" menu. The site's own links, the
- * extension links and the admin's header menu all share the one row, so the
- * header holds up whatever is installed and at any width.
+ * Desktop navigation: links and dropdown groups (Servers, Community, Info and
+ * the admin's own submenus) in one row that never wraps. Whatever does not fit
+ * moves into "More", so the header holds up at any width and with any number
+ * of extensions installed.
  */
 const { t } = useLocale();
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
-const { navLinks, isActive, publicNav, headerMenu } = usePublicNav();
+const { navTree, isActive, nodeActive } = usePublicNav();
 
-interface NavEntry { key: string; label: string; href: string; icon: Component | null; target?: string }
-
-const links = computed<NavEntry[]>(() => [
-    ...navLinks.map((l) => ({ key: l.key, label: t('navigation.' + l.key), href: l.href, icon: l.icon })),
-    ...publicNav.value.map((i) => ({ key: i.url, label: i.label, href: safeUrl(i.url), icon: publicNavIcon(i.icon) })),
-    ...headerMenu.value.filter((m) => !m.children?.length)
-        .map((m) => ({ key: `menu:${m.label}`, label: m.label, href: safeUrl(m.url), icon: null, target: m.target })),
-]);
-// Admin menu entries with a submenu keep their own dropdown at the end of the bar.
-const groups = computed(() => headerMenu.value.filter((m) => m.children?.length));
-
-const nav = ref<HTMLElement | null>(null);
+const root = ref<HTMLElement | null>(null);
 const measure = ref<HTMLElement | null>(null);
 // Everything is shown until the browser can measure (and on the server).
 const fit = ref(Number.MAX_SAFE_INTEGER);
-const visible = computed(() => links.value.slice(0, fit.value));
-const overflow = computed(() => links.value.slice(fit.value));
-const overflowActive = computed(() => overflow.value.some((l) => isActive(l.href)));
+const visible = computed(() => navTree.value.slice(0, fit.value));
+const overflow = computed(() => navTree.value.slice(fit.value));
+const overflowActive = computed(() => overflow.value.some(nodeActive));
 
-const moreOpen = ref(false);
-const moreEl = ref<HTMLElement | null>(null);
-useClickOutside(moreEl, () => { moreOpen.value = false; });
+/** The one open dropdown: a group's key, "more", or none. */
+const open = ref<string | null>(null);
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
+useClickOutside(root, () => { open.value = null; });
 
-/** How many links fit: widths come from an invisible copy of the full row. */
+function toggle(key: string) {
+    open.value = open.value === key ? null : key;
+}
+// Hover opens for a mouse; touch and keyboard use the click.
+function hoverOpen(key: string, e: PointerEvent) {
+    if (e.pointerType !== 'mouse') return;
+    if (closeTimer) clearTimeout(closeTimer);
+    open.value = key;
+}
+function hoverClose(e: PointerEvent) {
+    if (e.pointerType !== 'mouse') return;
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { open.value = null; }, 160);
+}
+
+/** How many nodes fit: widths come from an invisible copy of the full row. */
 function layout() {
-    if (!nav.value || !measure.value) return;
+    if (!root.value || !measure.value) return;
     const items = [...measure.value.querySelectorAll<HTMLElement>('[data-item]')];
     const more = measure.value.querySelector<HTMLElement>('[data-more]')?.offsetWidth ?? 0;
-    const groupsWidth = [...measure.value.querySelectorAll<HTMLElement>('[data-group]')].reduce((w, el) => w + el.offsetWidth, 0);
-    const room = nav.value.clientWidth - groupsWidth;
-    const total = items.reduce((w, el) => w + el.offsetWidth, 0);
-    if (total <= room) {
+    const room = root.value.clientWidth;
+    if (items.reduce((w, el) => w + el.offsetWidth, 0) <= room) {
         fit.value = items.length;
         return;
     }
@@ -67,16 +71,15 @@ let observer: ResizeObserver | null = null;
 onMounted(() => {
     layout();
     observer = new ResizeObserver(() => layout());
-    if (nav.value) observer.observe(nav.value);
+    if (root.value) observer.observe(root.value);
     // Web fonts change the widths once they arrive.
     document.fonts?.ready.then(layout);
 });
-onUnmounted(() => observer?.disconnect());
-watch(links, () => nextTick(layout));
-
-function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') moreOpen.value = false;
-}
+onUnmounted(() => {
+    observer?.disconnect();
+    if (closeTimer) clearTimeout(closeTimer);
+});
+watch(navTree, () => nextTick(layout));
 
 const linkClass = (active: boolean) => active
     ? (dark.value ? 'text-white bg-zinc-800/70' : 'text-zinc-900 bg-zinc-100')
@@ -85,76 +88,93 @@ const itemClass = 'group relative flex shrink-0 items-center gap-1.5 whitespace-
 const panel = computed(() => dark.value
     ? 'bg-zinc-900/95 backdrop-blur-xl border-zinc-800 shadow-black/50'
     : 'bg-white/95 backdrop-blur-xl border-zinc-200 shadow-zinc-300/40');
-const panelLink = (active: boolean) => active
-    ? (dark.value ? 'text-white bg-zinc-800' : 'text-zinc-900 bg-zinc-100')
-    : (dark.value ? 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50');
+const heading = computed(() => (dark.value ? 'text-zinc-500' : 'text-zinc-400'));
+
+function nodeKey(node: NavNode): string {
+    return node.kind === 'link' ? node.link.key : node.key;
+}
 </script>
 
 <template>
-    <nav ref="nav" class="relative hidden min-w-0 flex-1 items-center gap-0.5 md:flex" :aria-label="t('navigation.nav_home')" @keydown="onKey">
+    <nav ref="root" class="relative hidden min-w-0 flex-1 items-center gap-0.5 md:flex" :aria-label="t('navigation.nav_home')"
+        @keydown.escape="open = null">
         <!-- Invisible full row, only for measuring widths; the zero-size box keeps it from widening the page. -->
         <div class="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden" aria-hidden="true">
             <div ref="measure" class="flex w-max gap-0.5">
-                <span v-for="link in links" :key="link.key" data-item :class="itemClass">
-                    <component :is="link.icon" v-if="link.icon" :size="14" />{{ link.label }}
+                <span v-for="node in navTree" :key="nodeKey(node)" data-item :class="itemClass">
+                    <template v-if="node.kind === 'link'">
+                        <component :is="node.link.icon" v-if="node.link.icon" :size="14" />{{ node.link.label }}
+                        <NavBadges :live="node.link.live" :fresh="node.link.fresh" compact />
+                    </template>
+                    <template v-else>
+                        <component :is="node.icon" v-if="node.icon" :size="14" />{{ node.label }}
+                        <NavBadges :live="node.live" :fresh="node.fresh" compact /><ChevronDown :size="11" />
+                    </template>
                 </span>
-                <span v-for="g in groups" :key="g.label" data-group :class="itemClass">{{ g.label }}<ChevronDown :size="11" /></span>
                 <span data-more :class="itemClass"><MoreHorizontal :size="14" />{{ t('navigation.more') }}<ChevronDown :size="11" /></span>
             </div>
         </div>
 
-        <!-- The row. overflow-hidden keeps it to one line before it is measured. -->
-        <div class="flex min-w-0 items-center gap-0.5 overflow-hidden">
-            <a v-for="link in visible" :key="link.key" :href="link.href" :target="link.target"
-                :rel="link.target === '_blank' ? 'noopener noreferrer' : undefined"
-                :aria-current="isActive(link.href) ? 'page' : undefined"
-                :class="[itemClass, linkClass(isActive(link.href))]">
-                <component :is="link.icon" v-if="link.icon" :size="14" :stroke-width="1.75" class="transition-transform duration-200 group-hover:-translate-y-px" aria-hidden="true" />
-                {{ link.label }}
-                <span v-if="isActive(link.href)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
+        <template v-for="node in visible" :key="nodeKey(node)">
+            <!-- A plain link -->
+            <a v-if="node.kind === 'link'" :href="node.link.href" :target="node.link.target"
+                :rel="node.link.target === '_blank' ? 'noopener noreferrer' : undefined"
+                :aria-current="isActive(node.link.href) ? 'page' : undefined"
+                :class="[itemClass, linkClass(isActive(node.link.href))]">
+                <component :is="node.link.icon" v-if="node.link.icon" :size="14" :stroke-width="1.75" class="transition-transform duration-200 group-hover:-translate-y-px" aria-hidden="true" />
+                {{ node.link.label }}
+                <NavBadges :live="node.link.live" :fresh="node.link.fresh" compact />
+                <span v-if="isActive(node.link.href)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
             </a>
-        </div>
 
-        <!-- More -->
-        <div v-if="overflow.length" ref="moreEl" class="relative shrink-0">
-            <button type="button" :class="[itemClass, linkClass(overflowActive || moreOpen)]"
-                aria-haspopup="true" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+            <!-- A dropdown group -->
+            <div v-else class="relative shrink-0" @pointerenter="hoverOpen(node.key, $event)" @pointerleave="hoverClose">
+                <button type="button" :class="[itemClass, linkClass(nodeActive(node) || open === node.key)]"
+                    aria-haspopup="true" :aria-expanded="open === node.key" @click="toggle(node.key)">
+                    <component :is="node.icon" v-if="node.icon" :size="14" :stroke-width="1.75" aria-hidden="true" />
+                    {{ node.label }}
+                    <NavBadges :live="node.live" :fresh="node.fresh" compact />
+                    <ChevronDown :size="11" :stroke-width="2" class="transition-transform duration-200" :class="{ 'rotate-180': open === node.key }" aria-hidden="true" />
+                    <span v-if="nodeActive(node)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
+                </button>
+                <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 -translate-y-1.5 scale-[0.98]"
+                    leave-active-class="transition duration-100 ease-in" leave-to-class="opacity-0 -translate-y-1">
+                    <div v-if="open === node.key" class="absolute left-0 top-full z-50 origin-top-left pt-2">
+                        <div class="w-[300px] rounded-2xl border p-1.5 shadow-2xl" :class="panel">
+                            <NavDropdownItem v-for="link in node.items" :key="link.key" :link="link"
+                                :active="isActive(link.href)" @navigate="open = null" />
+                        </div>
+                    </div>
+                </Transition>
+            </div>
+        </template>
+
+        <!-- More: whatever did not fit, groups shown as headed sections -->
+        <div v-if="overflow.length" class="relative shrink-0" @pointerenter="hoverOpen('more', $event)" @pointerleave="hoverClose">
+            <button type="button" :class="[itemClass, linkClass(overflowActive || open === 'more')]"
+                aria-haspopup="true" :aria-expanded="open === 'more'" @click="toggle('more')">
                 <MoreHorizontal :size="14" :stroke-width="1.75" aria-hidden="true" />
                 {{ t('navigation.more') }}
-                <ChevronDown :size="11" :stroke-width="2" class="transition-transform duration-200" :class="{ 'rotate-180': moreOpen }" aria-hidden="true" />
+                <ChevronDown :size="11" :stroke-width="2" class="transition-transform duration-200" :class="{ 'rotate-180': open === 'more' }" aria-hidden="true" />
                 <span v-if="overflowActive" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
             </button>
-            <Transition enter-active-class="transition duration-150 ease-out" enter-from-class="opacity-0 -translate-y-1"
+            <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 -translate-y-1.5 scale-[0.98]"
                 leave-active-class="transition duration-100 ease-in" leave-to-class="opacity-0 -translate-y-1">
-                <div v-if="moreOpen" class="absolute right-0 top-full z-50 mt-1.5 min-w-[200px] rounded-xl border py-1.5 shadow-xl" :class="panel">
-                    <a v-for="link in overflow" :key="link.key" :href="link.href" :target="link.target"
-                        :rel="link.target === '_blank' ? 'noopener noreferrer' : undefined"
-                        :aria-current="isActive(link.href) ? 'page' : undefined"
-                        class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hc-accent/50"
-                        :class="panelLink(isActive(link.href))"
-                        @click="moreOpen = false">
-                        <component :is="link.icon" v-if="link.icon" :size="14" :stroke-width="1.75" aria-hidden="true" />
-                        {{ link.label }}
-                    </a>
+                <div v-if="open === 'more'" class="absolute right-0 top-full z-50 origin-top-right pt-2">
+                    <div class="max-h-[75vh] w-[300px] overflow-y-auto rounded-2xl border p-1.5 shadow-2xl" :class="panel">
+                        <template v-for="(node, i) in overflow" :key="nodeKey(node)">
+                            <!-- A link after a group would read as part of it. -->
+                            <div v-if="node.kind === 'link' && overflow[i - 1]?.kind === 'group'" class="mx-2.5 my-1.5 border-t" :class="dark ? 'border-zinc-800' : 'border-zinc-200'" />
+                            <NavDropdownItem v-if="node.kind === 'link'" :link="node.link" :active="isActive(node.link.href)" @navigate="open = null" />
+                            <template v-else>
+                                <div class="px-2.5 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-wider" :class="heading">{{ node.label }}</div>
+                                <NavDropdownItem v-for="link in node.items" :key="link.key" :link="link"
+                                    :active="isActive(link.href)" @navigate="open = null" />
+                            </template>
+                        </template>
+                    </div>
                 </div>
             </Transition>
-        </div>
-
-        <!-- Admin-managed menu entries with a submenu. focus-within keeps it reachable by keyboard. -->
-        <div v-for="item in groups" :key="item.label" class="group relative shrink-0">
-            <button type="button" aria-haspopup="true" :class="[itemClass, linkClass(false)]">
-                {{ item.label }}
-                <ChevronDown :size="11" :stroke-width="2" class="transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" aria-hidden="true" />
-            </button>
-            <div class="invisible absolute left-0 top-full z-50 mt-1.5 min-w-[180px] -translate-y-1 rounded-xl border py-1.5 opacity-0 shadow-xl transition-all duration-200
-                        group-hover:visible group-hover:translate-y-0 group-hover:opacity-100
-                        group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100"
-                :class="panel">
-                <a v-for="child in item.children" :key="child.label" :href="safeUrl(child.url)" :target="child.target"
-                    :rel="child.target === '_blank' ? 'noopener noreferrer' : undefined"
-                    class="block px-3.5 py-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hc-accent/50"
-                    :class="panelLink(false)">{{ child.label }}</a>
-            </div>
         </div>
     </nav>
 </template>
