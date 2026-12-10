@@ -9,11 +9,10 @@ import {
     MessageSquare,
     ShieldAlert,
     Unlink,
-    type FunctionalComponent,
 } from '@lucide/vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
-import { computed } from 'vue';
+import { computed, type Component } from 'vue';
 
 interface Connected {
     provider: string;
@@ -45,13 +44,13 @@ const dark = computed(() => theme.value === 'dark');
  * same generic link glyph, so Steam, Discord and Google were indistinguishable
  * at a glance. Extensions can register their own, hence the fallback.
  */
-const ICONS: Record<string, FunctionalComponent> = {
+const ICONS: Record<string, Component> = {
     Gamepad2,
     MessageSquare,
     Mail,
 };
 
-function iconFor(provider: Provider): FunctionalComponent {
+function iconFor(provider: Provider): Component {
     return ICONS[provider.icon] ?? Link2;
 }
 
