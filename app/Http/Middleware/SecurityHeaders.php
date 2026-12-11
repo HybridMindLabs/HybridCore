@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Analytics;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
@@ -69,9 +70,14 @@ class SecurityHeaders
         // External hosts are the captcha providers (Turnstile / hCaptcha /
         // reCAPTCHA); ws:/wss: is the Reverb websocket. Style needs
         // 'unsafe-inline' because Vue :style bindings are inline styles.
+        // The analytics provider, when one is set, loads its script and posts
+        // its page views to the same origin.
+        $analytics = rescue(fn () => Analytics::origin($request), null, report: false);
+        $extra = $analytics ? ' '.$analytics : '';
+
         $directives = [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' https://challenges.cloudflare.com https://js.hcaptcha.com https://www.google.com https://www.gstatic.com",
+            "script-src 'self' 'nonce-{$nonce}' https://challenges.cloudflare.com https://js.hcaptcha.com https://www.google.com https://www.gstatic.com{$extra}",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob: https:",
             "font-src 'self' data:",
@@ -79,7 +85,7 @@ class SecurityHeaders
             // each one phones home after loading, and reCAPTCHA in particular
             // fails closed when its XHR to google.com is refused — the widget
             // renders and the form then cannot be submitted.
-            "connect-src 'self' ws: wss: https://challenges.cloudflare.com https://js.hcaptcha.com https://hcaptcha.com https://www.google.com https://www.gstatic.com",
+            "connect-src 'self' ws: wss: https://challenges.cloudflare.com https://js.hcaptcha.com https://hcaptcha.com https://www.google.com https://www.gstatic.com{$extra}",
             'frame-src https://challenges.cloudflare.com https://newassets.hcaptcha.com https://js.hcaptcha.com https://www.google.com https://recaptcha.google.com',
             "object-src 'none'",
             "base-uri 'self'",

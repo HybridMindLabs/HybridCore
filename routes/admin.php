@@ -122,6 +122,9 @@ Route::middleware('perm:settings.view')->group(function (): void {
 });
 Route::middleware('perm:settings.manage')->group(function (): void {
     Route::put('/settings', [SettingController::class, 'update'])->name('admin.settings.update');
+    // Both can change many settings at once, so they ask for the password again.
+    Route::post('/settings/import', [SettingController::class, 'import'])->middleware('sudo')->name('admin.settings.import');
+    Route::post('/settings/history/{log}/revert', [SettingController::class, 'revert'])->middleware('sudo')->name('admin.settings.revert');
     Route::post('/settings/test-email', [SettingController::class, 'testEmail'])->name('admin.settings.test-email')->middleware('throttle:10,1,admin-settings-test-email');
     Route::get('/legal', [LegalController::class, 'index'])->name('admin.legal.index');
     Route::get('/legal/create', [LegalController::class, 'create'])->name('admin.legal.create');

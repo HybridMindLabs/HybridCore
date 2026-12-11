@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class BackupController extends Controller
 {
-    private const SENSITIVE_SETTING_PATTERNS = ['password', 'secret', 'token', 'key', 'api'];
+    public const SENSITIVE_SETTING_PATTERNS = ['password', 'secret', 'token', 'key', 'api'];
 
     public function __construct(
         private readonly ActivityLogService $activity,

@@ -17,6 +17,7 @@ const { theme, toggle: toggleTheme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
 const page = usePage<SharedProps>();
 const user = computed(() => page.props.auth?.user ?? null);
+const brandLogo = computed(() => (dark.value ? page.props.app.logo_dark || page.props.app.logo : page.props.app.logo) || null);
 
 const { isActive, navTree } = usePublicNav();
 
@@ -69,7 +70,10 @@ const iconButton = computed(() => dark.value
             <!-- Brand — a plain wordmark until the owner uploads a real logo. -->
             <Link :href="route('home')"
                 class="group flex items-center shrink-0 rounded-lg px-1 -mx-1 outline-none transition focus-visible:ring-2 focus-visible:ring-hc-accent/50">
-                <span class="text-[17px] font-black tracking-tight transition-colors duration-200"
+                <!-- The dark-theme logo is optional; without it the main one serves both. -->
+                <img v-if="brandLogo" :src="brandLogo" :alt="page.props.app.name"
+                    class="h-8 w-auto max-w-[180px] object-contain transition-opacity group-hover:opacity-85" />
+                <span v-else class="text-[17px] font-black tracking-tight transition-colors duration-200"
                     :class="dark ? 'text-white group-hover:text-hc-accent-hover' : 'text-zinc-900 group-hover:text-hc-accent'">
                     {{ page.props.app.name }}
                 </span>

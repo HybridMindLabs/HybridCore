@@ -240,6 +240,9 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'app' => [
                 'name' => $this->settings->appName(),
+                // Settings → General → Branding; null means the wordmark.
+                'logo' => $this->settings->get('branding_logo') ?: null,
+                'logo_dark' => $this->settings->get('branding_logo_dark') ?: null,
                 'version' => UpdateController::VERSION,
                 'theme' => fn () => $this->resolveThemeProps(),
             ],

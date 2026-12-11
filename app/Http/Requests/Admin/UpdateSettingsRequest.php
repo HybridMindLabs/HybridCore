@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\Analytics;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateSettingsRequest extends FormRequest
 {
@@ -75,6 +77,14 @@ class UpdateSettingsRequest extends FormRequest
             'announcement_banner_text' => ['nullable', 'string', 'max:500'],
             'announcement_banner_type' => ['nullable', 'string', 'in:info,warning,danger,success'],
             'announcement_banner_link' => ['nullable', 'string', 'max:255'],
+            // Images from the media library or another https host; nothing
+            // that could run script (javascript:, data:) in an <img> or <link>.
+            'branding_logo' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],
+            'branding_logo_dark' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],
+            'branding_favicon' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],
+            'analytics_provider' => ['nullable', Rule::in(Analytics::PROVIDERS)],
+            'analytics_site_id' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]*$/'],
+            'analytics_script_url' => ['nullable', 'url:https', 'max:500'],
         ];
     }
 }

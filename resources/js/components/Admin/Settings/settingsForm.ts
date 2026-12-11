@@ -56,6 +56,26 @@ export interface PlatformSettings {
     captcha_recaptcha_v2_secret_key_set: boolean;
     captcha_recaptcha_v3_site_key: string;
     captcha_recaptcha_v3_secret_key_set: boolean;
+    branding_logo: string;
+    branding_logo_dark: string;
+    branding_favicon: string;
+    analytics_provider: string;
+    analytics_site_id: string;
+    analytics_script_url: string;
+}
+
+/** Which tab each field lives on, so a failed save can point at the right one. */
+export function tabOf(field: string): string {
+    if (field.startsWith('captcha_')) return 'captcha';
+    if (field.startsWith('oauth_')) return 'oauth';
+    if (field.startsWith('seo_') || field.startsWith('social_')) return 'seo';
+    if (field.startsWith('loc_') || field === 'default_locale') return 'localization';
+    if (field.startsWith('password_') || field.startsWith('require_2fa')) return 'security';
+    if (field.startsWith('contact_')) return 'contact';
+    if (field.startsWith('branding_')) return 'branding';
+    if (field.startsWith('analytics_')) return 'analytics';
+    if (['app_name', 'app_url', 'timezone', 'maintenance_mode', 'active_theme'].includes(field)) return 'general';
+    return 'users';
 }
 
 /**
@@ -118,6 +138,12 @@ export function settingsFormData(s: PlatformSettings) {
         captcha_recaptcha_v2_secret_key: '',
         captcha_recaptcha_v3_site_key: s.captcha_recaptcha_v3_site_key ?? '',
         captcha_recaptcha_v3_secret_key: '',
+        branding_logo:                 s.branding_logo ?? '',
+        branding_logo_dark:            s.branding_logo_dark ?? '',
+        branding_favicon:              s.branding_favicon ?? '',
+        analytics_provider:            s.analytics_provider ?? 'none',
+        analytics_site_id:             s.analytics_site_id ?? '',
+        analytics_script_url:          s.analytics_script_url ?? '',
     };
 }
 

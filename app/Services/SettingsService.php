@@ -87,6 +87,20 @@ class SettingsService
      * Blank values for encrypted keys are skipped — admins leave the field
      * empty to keep the currently stored secret instead of clearing it.
      */
+    /** Removes a stored value, so reads fall back to the default again. */
+    public function forget(string $key): void
+    {
+        Setting::where('key', $key)->delete();
+        Cache::forget('settings.'.$key);
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    /** Stored encrypted; never shown, logged or reverted in clear. */
+    public function isSecret(string $key): bool
+    {
+        return in_array($key, self::ENCRYPTED_KEYS, true);
+    }
+
     public function setMany(array $values): void
     {
         foreach ($values as $key => $value) {

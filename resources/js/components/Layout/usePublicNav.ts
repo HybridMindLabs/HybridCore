@@ -21,7 +21,7 @@ export interface SharedProps {
     auth: { user: PublicUser | null } | null;
     registrationEnabled: boolean;
     impersonating: { name: string } | null;
-    app: { name: string };
+    app: { name: string; logo?: string | null; logo_dark?: string | null };
     menus: Record<string, MenuItem[]>;
     [key: string]: unknown;
 }
