@@ -114,6 +114,7 @@ class FinanceReport
      * Revenue per purchased item. The ten best sellers are found in SQL; only
      * their payables are loaded, to read each item's display name.
      *
+     * @param  Builder<Payment>  $paid
      * @return array<int, array{name: string, revenue: int, count: int}>
      */
     private function topItems(Builder $paid): array
@@ -123,10 +124,11 @@ class FinanceReport
             ->orderByDesc('revenue')->limit(10)->get();
 
         return collect($top)
-            ->map(function ($row) {
+            ->map(function (Payment $row) {
                 $payment = (new Payment)->forceFill(['payable_type' => $row->payable_type, 'payable_id' => $row->payable_id]);
 
-                return ['name' => $payment->description(), 'revenue' => (int) $row->revenue, 'count' => (int) $row->n];
+                // revenue and n are the aggregates selected above, not columns.
+                return ['name' => $payment->description(), 'revenue' => (int) $row->getAttribute('revenue'), 'count' => (int) $row->getAttribute('n')];
             })
             // Two payables can share a display name (e.g. the same product re-created).
             ->groupBy('name')

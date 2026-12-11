@@ -193,7 +193,7 @@ class UpdateController extends Controller
         return array_values(array_filter([
             $update->event !== 'system.updated' ? 'Only a completed update can be rolled back.' : null,
             $update->id !== $latest ? 'Only the most recent update can be rolled back.' : null,
-            empty($properties['from']) || ($properties['from'] ?? null) === ($properties['to'] ?? null) ? 'This update did not change the code.' : null,
+            empty($properties['from']) || $properties['from'] === ($properties['to'] ?? null) ? 'This update did not change the code.' : null,
             ($properties['to'] ?? null) !== $this->currentCommit()['hash'] ? 'The site is no longer on the version this update installed.' : null,
             $restore && empty($properties['backup']) ? 'No database backup was taken before this update.' : null,
         ]));

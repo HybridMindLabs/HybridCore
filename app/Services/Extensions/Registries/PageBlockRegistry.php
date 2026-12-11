@@ -192,10 +192,10 @@ class PageBlockRegistry
                 : (string) ($field['default'] ?? array_key_first($field['options'] ?? []) ?? ''),
             'toggle' => filter_var($value, FILTER_VALIDATE_BOOL),
             'game' => is_numeric($value) && (int) $value > 0 ? (int) $value : null,
-            'list' => array_values(array_map(
+            'list' => array_map(
                 fn ($item) => $this->clean($field['fields'] ?? [], is_array($item) ? $item : []),
                 array_slice(is_array($value) ? array_values($value) : [], 0, $field['max_items'] ?? self::MAX_ITEMS),
-            )),
+            ),
             default => null,
         };
     }

@@ -91,6 +91,7 @@ class Page extends Model
         return $this->isPublished() && $this->published_at?->isFuture() === true;
     }
 
+    /** @return HasMany<PageRevision, $this> */
     public function revisions(): HasMany
     {
         return $this->hasMany(PageRevision::class)->orderByDesc('id');

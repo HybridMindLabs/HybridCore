@@ -70,13 +70,6 @@ class OptimiseMediaLibrary extends Command
                 continue;
             }
 
-            if ($dryRun) {
-                $this->line(($convert ? 'would convert ' : 'would scale down ').$old.' ('.$this->human($size).')');
-                $before += $size;
-
-                continue;
-            }
-
             try {
                 $target = $convert ? preg_replace('/\.[^.]+$/', '', $old).'.webp' : $old;
                 if ($convert && $disk->exists($target)) {
@@ -112,12 +105,6 @@ class OptimiseMediaLibrary extends Command
             $this->line(sprintf('%s → %s  %s to %s (-%d%%)%s', basename($old), basename($new), $this->human($size), $this->human($media->size),
                 $size > 0 ? max(0, round((1 - $media->size / $size) * 100)) : 0,
                 $changed ? ", {$changed} reference(s) repointed" : ''));
-        }
-
-        if ($dryRun) {
-            $this->info($todo->count().' image(s) would change ('.$this->human($before).' now). Run without --dry-run to apply.');
-
-            return self::SUCCESS;
         }
 
         if ($repointed) {

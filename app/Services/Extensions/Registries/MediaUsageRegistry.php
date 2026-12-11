@@ -29,10 +29,14 @@ class MediaUsageRegistry
     private array $sources = [];
 
     /**
-     * @param  class-string<Model>  $model
+     * The closures receive an instance of $model itself, so they may type it.
+     *
+     * @template TModel of Model
+     *
+     * @param  class-string<TModel>  $model
      * @param  array<int, string>  $columns
-     * @param  Closure(Model): string  $title
-     * @param  Closure(Model): ?string|null  $url  admin edit link, if there is one
+     * @param  Closure(TModel): string  $title
+     * @param  (Closure(TModel): ?string)|null  $url  admin edit link, if there is one
      */
     public function register(string $label, string $model, array $columns, Closure $title, ?Closure $url = null): void
     {
