@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Mail\AccountBannedMail;
+use App\Mail\AdminMessageMail;
 use App\Models\ActivityLog;
 use App\Models\ContentReport;
 use App\Models\LoginHistory;
@@ -25,6 +26,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -106,6 +109,8 @@ class UserController extends Controller
                 'is_admin' => $user->is_admin,
                 'banned' => $user->isBanned(),
                 'verified' => ! is_null($user->email_verified_at),
+                'two_factor' => $user->two_factor_confirmed_at !== null,
+                'passkeys' => $user->webauthnCredentials()->count(),
                 'online' => $user->isOnline(),
                 'role' => $user->primaryRole()?->only('name', 'slug', 'color', 'icon'),
                 'roles' => $user->roles->map(fn (Role $r) => $r->only('name', 'slug', 'color', 'icon')),
@@ -229,6 +234,91 @@ class UserController extends Controller
         $this->activity->log('user.session_revoked', "Revoked an active session for {$user->email}", $user);
 
         return back()->with('success', 'Session revoked.');
+    }
+
+    /** Sends the email-verification link again, for someone who never got or lost it. */
+    public function resendVerification(User $user): RedirectResponse
+    {
+        if ($user->hasVerifiedEmail()) {
+            return back()->with('error', 'This email address is already verified.');
+        }
+
+        $user->sendEmailVerificationNotification();
+        $this->activity->log('user.verification_resent', "Resent the verification email to {$user->email}", $user);
+
+        return back()->with('success', "Verification email sent to {$user->email}.");
+    }
+
+    /**
+     * Emails the user the same reset link as "Forgot password". Staff never see
+     * or choose the new password.
+     */
+    public function sendPasswordReset(User $user): RedirectResponse
+    {
+        $status = Password::broker()->sendResetLink(['email' => $user->email]);
+
+        if ($status !== Password::RESET_LINK_SENT) {
+            // RESET_THROTTLED: one was sent moments ago.
+            return back()->with('error', __($status));
+        }
+
+        $this->activity->log('user.password_reset_sent', "Sent a password reset link to {$user->email}", $user);
+
+        return back()->with('success', "Password reset link sent to {$user->email}.");
+    }
+
+    /**
+     * For a user who lost the device holding their second factor: removes the
+     * authenticator app, its recovery codes and any passkeys. The password
+     * still works, and they can set up two-factor again after signing in.
+     */
+    public function resetTwoFactor(User $user): RedirectResponse
+    {
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+        ])->save();
+        $passkeys = $user->webauthnCredentials()->delete();
+
+        $this->activity->log('user.two_factor_reset', "Reset two-factor authentication for {$user->email} ({$passkeys} passkey(s) removed)", $user);
+
+        return back()->with('success', 'Two-factor authentication reset.');
+    }
+
+    /**
+     * Signs the user out on every device: their sessions, the remember-me
+     * cookie (a new token makes the old cookie worthless) and API tokens.
+     */
+    public function logoutEverywhere(User $user): RedirectResponse
+    {
+        $sessions = DB::table('sessions')->where('user_id', $user->id)->delete();
+        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        $tokens = $user->tokens()->delete();
+
+        $this->activity->log('user.logged_out_everywhere', "Signed {$user->email} out everywhere ({$sessions} session(s), {$tokens} API token(s))", $user);
+
+        return back()->with('success', 'Signed out on every device.');
+    }
+
+    /** A message from staff to this user, sent through the site's mailer and kept as a note. */
+    public function sendEmail(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'subject' => ['required', 'string', 'max:150'],
+            'body' => ['required', 'string', 'max:5000'],
+        ]);
+
+        Mail::to($user->email, $user->name)->send(new AdminMessageMail($user, $data['subject'], $data['body']));
+
+        UserAdminNote::create([
+            'user_id' => $user->id,
+            'author_id' => $request->user()->id,
+            'body' => "Emailed \"{$data['subject']}\":\n\n{$data['body']}",
+        ]);
+        $this->activity->log('user.emailed', "Emailed {$user->email}: {$data['subject']}", $user);
+
+        return back()->with('success', "Email sent to {$user->email}.");
     }
 
     public function create(): Response

@@ -89,6 +89,15 @@ Route::middleware('perm:users.manage')->group(function (): void {
     Route::delete('/users/{user}/sessions/{session}', [UserController::class, 'revokeSession'])->name('admin.users.sessions.destroy');
     Route::post('/users/{user}/notes', [UserController::class, 'storeNote'])->name('admin.users.notes.store');
     Route::delete('/users/{user}/notes/{note}', [UserController::class, 'destroyNote'])->name('admin.users.notes.destroy');
+    // Emails go out on a short throttle so a double click or a stuck button cannot flood someone's inbox.
+    Route::middleware('throttle:10,1')->group(function (): void {
+        Route::post('/users/{user}/verification', [UserController::class, 'resendVerification'])->name('admin.users.verification');
+        Route::post('/users/{user}/password-reset', [UserController::class, 'sendPasswordReset'])->name('admin.users.password-reset');
+        Route::post('/users/{user}/email', [UserController::class, 'sendEmail'])->name('admin.users.email');
+    });
+    // These change how someone signs in, so they ask for the admin's password again.
+    Route::post('/users/{user}/two-factor/reset', [UserController::class, 'resetTwoFactor'])->middleware('sudo')->name('admin.users.two-factor.reset');
+    Route::post('/users/{user}/logout-everywhere', [UserController::class, 'logoutEverywhere'])->middleware('sudo')->name('admin.users.logout-everywhere');
 
     Route::get('/ip-bans', [IpBanController::class, 'index'])->name('admin.ip-bans.index');
     Route::post('/ip-bans', [IpBanController::class, 'store'])->name('admin.ip-bans.store');

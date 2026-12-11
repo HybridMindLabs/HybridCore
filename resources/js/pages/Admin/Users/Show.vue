@@ -5,7 +5,7 @@ import {
     ChevronLeft, ShieldAlert, Ban, Pencil, MessageSquare, Star, Users, UserPlus,
     Trophy, Heart, Flag, FileWarning, Activity, Globe, StickyNote, Trash2,
     CheckCircle2, XCircle, Link2, Calendar, Clock, Hash, MapPin, VenetianMask, LockKeyholeOpen,
-    Monitor, Smartphone, LogOut,
+    Monitor, Smartphone, LogOut, MailCheck, KeyRound, ShieldOff, Mail, Send, X,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
@@ -19,6 +19,7 @@ const props = defineProps<{
         id: number; name: string; username: string | null; email: string;
         avatar: string | null; banner: string | null; bio: string | null; location: string | null;
         is_admin: boolean; banned: boolean; locked_out: boolean; verified: boolean; online: boolean;
+        two_factor: boolean; passkeys: number;
         role: RoleInfo | null; roles: RoleInfo[];
         created_at: string | null; last_seen_at: string | null;
     };
@@ -100,6 +101,32 @@ async function revokeSession(sessionId: string) {
     router.delete(route('admin.users.sessions.destroy', [props.user.id, sessionId]), {
         preserveScroll: true,
         onFinish: () => (revokingSession.value = null),
+    });
+}
+
+// Account actions: emails go straight out; the two that change how someone
+// signs in ask first (and the server asks for the admin's password).
+const acting = ref<string | null>(null);
+
+async function act(routeName: string, question?: string) {
+    if (question && !await confirm(question)) return;
+    acting.value = routeName;
+    router.post(route(routeName, props.user.id), {}, {
+        preserveScroll: true,
+        onFinish: () => (acting.value = null),
+    });
+}
+
+const emailOpen = ref(false);
+const emailForm = useForm({ subject: '', body: '' });
+
+function sendEmail() {
+    emailForm.post(route('admin.users.email', props.user.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            emailForm.reset();
+            emailOpen.value = false;
+        },
     });
 }
 
@@ -399,6 +426,64 @@ function formatLastActivity(ts: number): string {
                         </div>
                     </div>
                     <p v-else class="text-zinc-600 text-xs">No notes yet.</p>
+                </div>
+
+                <!-- Account actions -->
+                <div class="bg-admin-surface border border-zinc-800/70 rounded-xl p-5">
+                    <h3 class="text-zinc-100 text-sm font-semibold mb-3">Actions</h3>
+                    <div class="flex flex-col gap-1.5">
+                        <button v-if="!user.verified" type="button" :disabled="acting !== null"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800/70 transition-colors disabled:opacity-50"
+                            @click="act('admin.users.verification')">
+                            <MailCheck :size="14" :stroke-width="1.75" class="text-blue-400 shrink-0" />
+                            <span class="flex-1">Resend verification email</span>
+                        </button>
+                        <button type="button" :disabled="acting !== null"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800/70 transition-colors disabled:opacity-50"
+                            @click="act('admin.users.password-reset', `Email a password reset link to ${user.email}?`)">
+                            <KeyRound :size="14" :stroke-width="1.75" class="text-amber-400 shrink-0" />
+                            <span class="flex-1">Send password reset link</span>
+                        </button>
+                        <button v-if="user.two_factor || user.passkeys > 0" type="button" :disabled="acting !== null"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800/70 transition-colors disabled:opacity-50"
+                            @click="act('admin.users.two-factor.reset', `Reset two-factor for ${user.name}? Their authenticator app, recovery codes and ${user.passkeys} passkey(s) will be removed. Only do this after confirming who they are.`)">
+                            <ShieldOff :size="14" :stroke-width="1.75" class="text-red-400 shrink-0" />
+                            <span class="flex-1">Reset two-factor</span>
+                            <span class="text-[10px] text-zinc-600">{{ user.two_factor ? 'app' : '' }}{{ user.two_factor && user.passkeys ? ' + ' : '' }}{{ user.passkeys ? `${user.passkeys} passkey(s)` : '' }}</span>
+                        </button>
+                        <button type="button" :disabled="acting !== null"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800/70 transition-colors disabled:opacity-50"
+                            @click="act('admin.users.logout-everywhere', `Sign ${user.name} out on every device? Their sessions, remember-me logins and API tokens will stop working.`)">
+                            <LogOut :size="14" :stroke-width="1.75" class="text-red-400 shrink-0" />
+                            <span class="flex-1">Sign out everywhere</span>
+                        </button>
+                        <button type="button"
+                            class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-800/70 transition-colors"
+                            :class="{ 'bg-zinc-800/70': emailOpen }"
+                            @click="emailOpen = !emailOpen">
+                            <Mail :size="14" :stroke-width="1.75" class="text-violet-400 shrink-0" />
+                            <span class="flex-1">Send an email</span>
+                        </button>
+                    </div>
+
+                    <form v-if="emailOpen" class="mt-3 pt-3 border-t border-zinc-800/50 flex flex-col gap-2" @submit.prevent="sendEmail">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] text-zinc-500">To {{ user.email }} · kept as a note</span>
+                            <button type="button" class="text-zinc-600 hover:text-zinc-300" aria-label="Close" @click="emailOpen = false">
+                                <X :size="13" />
+                            </button>
+                        </div>
+                        <input v-model="emailForm.subject" type="text" maxlength="150" placeholder="Subject" required
+                            class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-blue-500/50" />
+                        <p v-if="emailForm.errors.subject" class="text-red-400 text-[11px]">{{ emailForm.errors.subject }}</p>
+                        <textarea v-model="emailForm.body" rows="6" maxlength="5000" placeholder="Message" required
+                            class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-blue-500/50 resize-y" />
+                        <p v-if="emailForm.errors.body" class="text-red-400 text-[11px]">{{ emailForm.errors.body }}</p>
+                        <button type="submit" :disabled="emailForm.processing || !emailForm.subject || !emailForm.body"
+                            class="flex items-center justify-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-50">
+                            <Send :size="12" /> Send email
+                        </button>
+                    </form>
                 </div>
 
                 <!-- Account meta -->
