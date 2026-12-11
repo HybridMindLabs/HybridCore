@@ -109,6 +109,25 @@ class CoreUpdaterTest extends TestCase
         $this->assertStringContainsString('app/Models/User.php', implode(' ', $updater->preflight()));
     }
 
+    public function test_lock_files_the_server_rewrote_are_put_back_instead_of_blocking(): void
+    {
+        $updater = $this->updater();
+        $updater->dirty = " M package-lock.json\n M composer.lock\n";
+
+        $this->assertSame([], $updater->preflight());
+
+        $updater->run();
+        $checkout = array_search('git checkout -- package-lock.json composer.lock', $updater->ran, true);
+        $fetch = array_search('git fetch origin', $updater->ran, true);
+        $this->assertIsInt($checkout);
+        $this->assertLessThan($fetch, $checkout);
+
+        // A hand-edited file next to them still stops the update.
+        $updater->dirty = " M package-lock.json\n M routes/web.php\n";
+        $this->assertStringContainsString('routes/web.php', implode(' ', $updater->preflight()));
+        $this->assertStringNotContainsString('package-lock.json', implode(' ', $updater->preflight()));
+    }
+
     public function test_a_clean_update_runs_every_step_and_is_recorded(): void
     {
         $updater = $this->updater();

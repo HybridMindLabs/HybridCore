@@ -33,7 +33,14 @@ class CoreUpdater
 
     private const MIN_FREE_BYTES = 512 * 1024 * 1024;
 
-    private const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction', '--no-dev', '--optimize-autoloader'];
+    /**
+     * Files the package managers write, never edited by hand on a server. An
+     * `npm install` or a different npm/composer version rewrites them, and the
+     * repository's copy is the one the update needs anyway.
+     */
+    private const GENERATED_FILES = ['package-lock.json', 'composer.lock'];
+
+    private const COMPOSER_INSTALL =['composer', 'install', '--no-interaction', '--no-dev', '--optimize-autoloader'];
 
     private readonly UpdateProgress $progress;
 
@@ -68,10 +75,12 @@ class CoreUpdater
         }
 
         if ($pull && is_dir(base_path('.git'))) {
-            [, $dirty] = $this->exec(['git', 'status', '--porcelain', '--untracked-files=no']);
+            // Lock files a server rewrote on its own are put back before the
+            // pull (see run()); anything else changed by hand stops the update.
+            $dirty = array_diff($this->changedFiles(), self::GENERATED_FILES);
 
-            if (trim($dirty) !== '') {
-                $files = collect(explode("\n", trim($dirty)))->take(5)->map(fn ($l) => trim(substr($l, 2)))->implode(', ');
+            if ($dirty !== []) {
+                $files = collect($dirty)->take(5)->implode(', ');
                 $problems[] = "Tracked files were changed on the server ({$files}). Commit or discard them first, or the pull would fail halfway.";
             }
         }
@@ -138,6 +147,7 @@ class CoreUpdater
 
         try {
             if ($pull) {
+                $this->restoreGeneratedFiles();
                 $this->step('git fetch', ['git', 'fetch', 'origin']);
                 $this->verifier->assertIncomingCommitsAreSigned(base_path());
                 $this->step('git pull', ['git', 'pull', '--ff-only']);
@@ -227,7 +237,10 @@ class CoreUpdater
         $this->progress->start($this->revertPlan($restoreDatabase), $onStep);
 
         // The commit goes straight to `git reset --hard`; anything but a plain
-        // hash (an option such as --foo, a branch name) is refused.
+        // hash (an option such as --foo, a branch name) is refused. The array
+        // comes from the activity log, so the shape is not trusted here even
+        // though the docblock describes it.
+        // @phpstan-ignore nullCoalesce.offset
         if (! preg_match('/^[0-9a-f]{7,40}$/', (string) ($update['from'] ?? ''))) {
             return $this->finish($this->result(false, 'This update has no valid version to go back to.', '', '', false, null));
         }
@@ -489,6 +502,38 @@ class CoreUpdater
 
         if ($exit !== 0) {
             throw new RuntimeException("php artisan {$command} failed.");
+        }
+    }
+
+    /** @return array<int, string> tracked files with local changes, by path */
+    private function changedFiles(): array
+    {
+        [, $out] = $this->exec(['git', 'status', '--porcelain', '--untracked-files=no']);
+
+        // Porcelain lines are "XY path"; only trailing whitespace may go, the
+        // leading status column is part of the format.
+        return collect(explode("\n", rtrim($out)))
+            ->filter(fn (string $line) => strlen($line) > 3)
+            ->map(fn (string $line) => trim(substr($line, 3)))
+            ->values()
+            ->all();
+    }
+
+    /** Put back lock files the server rewrote, logged as a step of its own. */
+    private function restoreGeneratedFiles(): void
+    {
+        $changed = array_values(array_intersect($this->changedFiles(), self::GENERATED_FILES));
+
+        if ($changed === []) {
+            return;
+        }
+
+        $this->begin('restore lock files');
+        [$ok, $out] = $this->exec(['git', 'checkout', '--', ...$changed]);
+        $this->record('restore lock files', trim($out."\nPut back the repository copy of: ".implode(', ', $changed)), $ok);
+
+        if (! $ok) {
+            throw new RuntimeException('restore lock files failed.');
         }
     }
 
