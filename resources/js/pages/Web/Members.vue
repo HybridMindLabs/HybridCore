@@ -150,7 +150,7 @@ onMounted(() => {
     if (sentinelRef.value) observer.observe(sentinelRef.value);
 
     // Join presence channel to track live online count
-    const Echo = (window as Record<string, unknown>).Echo as typeof window.Echo | undefined;
+    const Echo = window.Echo;
     if (Echo) {
         Echo.join('online-users')
             .here((users: unknown[]) => { liveOnlineCount.value = users.length; })
@@ -160,7 +160,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
     observer?.disconnect();
-    const Echo = (window as Record<string, unknown>).Echo as typeof window.Echo | undefined;
+    const Echo = window.Echo;
     Echo?.leave('online-users');
 });
 

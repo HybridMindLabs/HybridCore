@@ -274,7 +274,8 @@ async function removeLicense() {
 
                                     <textarea
                                         v-else-if="field.type === 'textarea'"
-                                        v-model="settingsForm[field.key]"
+                                        :value="String(settingsForm[field.key] ?? '')"
+                                        @input="settingsForm[field.key] = ($event.target as HTMLTextAreaElement).value"
                                         rows="3"
                                         class="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-blue-500/50"
                                     ></textarea>

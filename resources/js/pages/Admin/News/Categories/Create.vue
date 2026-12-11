@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ChevronLeft } from '@lucide/vue';
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import IconPicker from '@/components/Admin/IconPicker.vue';
 
@@ -18,8 +18,9 @@ const form = useForm({
 });
 
 // Auto-generate slug from name (only while slug hasn't been manually edited)
-let slugEdited = false;
-watch(() => form.name, (v) => { if (!slugEdited) form.slug = slugify(v); });
+// Once the slug is typed by hand, the name stops overwriting it.
+const slugEdited = ref(false);
+watch(() => form.name, (v) => { if (!slugEdited.value) form.slug = slugify(v); });
 
 const ic = 'w-full bg-zinc-900/60 border border-zinc-800/70 text-zinc-100 rounded-xl px-3.5 py-2.5 text-[13px] focus:outline-none focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10 placeholder:text-zinc-700';
 const lc = 'text-zinc-500 text-[11px] font-bold uppercase tracking-widest mb-1.5 block';

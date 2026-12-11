@@ -35,7 +35,7 @@ interface Paginator {
     data: UserRow[]; links: PageLink[]; current_page: number; last_page: number;
     total: number; per_page: number; from: number | null; to: number | null;
 }
-interface SharedProps { auth: { user: { id: number } | null } }
+interface SharedProps { auth: { user: { id: number } | null }; [key: string]: unknown }
 
 const props = defineProps<{
     users: Paginator;

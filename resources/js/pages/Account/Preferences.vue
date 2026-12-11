@@ -9,7 +9,7 @@ import { computed } from 'vue';
 interface Game { id: number; name: string; slug: string }
 
 const props = defineProps<{
-    account: { timezone: string | null; locale: string | null; favourite_games: number[] };
+    account: { timezone: string | null; locale: string | null; favourite_games?: number[] };
     games?: Game[];
 }>();
 

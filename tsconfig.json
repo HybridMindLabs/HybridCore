@@ -5,7 +5,7 @@
         "moduleResolution": "bundler",
         "strict": true,
         "jsx": "preserve",
-        "lib": ["ES2020", "DOM", "DOM.Iterable"],
+        "lib": ["ES2020", "ES2022.Intl", "DOM", "DOM.Iterable"],
         "skipLibCheck": true,
         "esModuleInterop": true,
         "allowSyntheticDefaultImports": true,

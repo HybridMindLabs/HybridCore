@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { useLocale } from '@/composables/useLocale';
 
 interface SharedProps {
+    [key: string]: unknown;
     flash: { error: string | null };
     app: { name: string };
 }

@@ -19,7 +19,7 @@ const props = defineProps<{
     gameStats: GameStat[];
     totalPlayers: number;
     maxPlayers: number;
-    viewer: { banner: string | null; role: { name: string; color: string } | null; achievements: string[] } | null;
+    viewer: { banner: string | null; role: { name: string; color: string } | null; achievements: string[]; joined_at: string | null; unread_messages: number; unread_notifications: number } | null;
     stats: NetworkStats;
     latestNews: NewsCard[];
     whoIsOnline: Presence | null;

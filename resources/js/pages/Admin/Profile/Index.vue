@@ -4,6 +4,7 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { computed } from 'vue';
 
 interface SharedProps {
+    [key: string]: unknown;
     auth: { user: { id: number; name: string; email: string } | null };
 }
 

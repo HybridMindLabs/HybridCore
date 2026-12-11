@@ -9,6 +9,7 @@ import { useAdminSearch } from '@/composables/useAdminSearch';
 defineProps<{ title: string }>();
 
 interface SharedProps {
+    [key: string]: unknown;
     auth: { user: { name: string; email: string } | null };
 }
 

@@ -69,7 +69,7 @@ function loadOlder() {
 
 // ── Typing indicator (Reverb whisper — no server round-trip) ──────────────
 const otherTyping = ref(false);
-let typingChannel: ReturnType<typeof window.Echo.private> | null = null;
+let typingChannel: ReturnType<NonNullable<typeof window.Echo>["private"]> | null = null;
 let otherTypingTimeout: ReturnType<typeof setTimeout> | null = null;
 let lastWhisperAt = 0;
 
@@ -106,7 +106,7 @@ function deleteMessage(msgId: number) {
 onMounted(() => {
     nextTick(() => messagesEnd.value?.scrollIntoView());
 
-    const Echo = (window as Record<string, unknown>).Echo as typeof window.Echo | undefined;
+    const Echo = window.Echo;
     if (Echo) {
         typingChannel = Echo.private(`conversation.${props.conversation.id}`);
         typingChannel.listenForWhisper('typing', () => {
@@ -119,7 +119,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     if (otherTypingTimeout) clearTimeout(otherTypingTimeout);
-    const Echo = (window as Record<string, unknown>).Echo as typeof window.Echo | undefined;
+    const Echo = window.Echo;
     Echo?.leave(`conversation.${props.conversation.id}`);
 });
 </script>
