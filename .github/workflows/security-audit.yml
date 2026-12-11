@@ -1,0 +1,45 @@
+name: Security audit
+
+# CI audits the dependencies on every push, but an advisory published after
+# the last push goes unseen until the next one. This checks the locked
+# versions every morning, so a failing run (and GitHub's email) says a fix is
+# waiting even on a quiet week.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  composer:
+    name: Composer advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      # The lock file alone is enough; nothing has to be installed.
+      - name: Audit composer.lock
+        run: composer audit --locked --no-interaction
+
+  npm:
+    name: npm advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Audit package-lock.json
+        run: npm audit --package-lock-only --audit-level=moderate
