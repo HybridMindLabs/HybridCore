@@ -7,14 +7,17 @@ use App\Models\ActivityLog;
 use App\Models\NewsArticle;
 use App\Models\NewsComment;
 use App\Models\Payment;
+use App\Models\ServerPlayer;
 use App\Models\ServerSnapshot;
 use App\Models\WebhookDelivery;
 use App\Services\AnalyticsService;
 use App\Services\Bridge\BridgeService;
 use App\Services\Media\MediaLibrary;
+use App\Services\SettingsService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
 
@@ -34,10 +37,24 @@ Schedule::job(new QueryServersJob)
     ->name('query-servers')
     ->withoutOverlapping();
 
-// Prune snapshots older than 30 days
+// Server history. A snapshot every 2 minutes is ~720 rows a day per server,
+// each with one row per player online. The charts read up to 30 days of
+// snapshots, but player names are only ever shown for the latest one, so the
+// player rows go after a day. Deleted in batches so a big backlog never locks
+// the tables the 2-minute query job writes to.
 Schedule::call(function () {
-    ServerSnapshot::where('recorded_at', '<', now()->subDays(30))->delete();
-})->daily()->name('prune-server-snapshots');
+    $batched = function ($query) {
+        do {
+            $deleted = (clone $query)->limit(5000)->delete();
+        } while ($deleted === 5000);
+    };
+
+    $lastDayOld = ServerSnapshot::where('recorded_at', '<', now()->subDay())->max('id');
+    if ($lastDayOld !== null) {
+        $batched(ServerPlayer::where('snapshot_id', '<=', $lastDayOld));
+    }
+    $batched(ServerSnapshot::where('recorded_at', '<', now()->subDays(30)));
+})->daily()->name('prune-server-snapshots')->withoutOverlapping();
 
 // Prune page views older than 90 days
 Schedule::call(function () {
@@ -61,6 +78,18 @@ Schedule::call(function () {
 Schedule::call(function () {
     ActivityLog::where('created_at', '<', now()->subDays(180))->delete();
 })->daily()->name('prune-activity-log');
+
+// Notifications by the "Retain notifications for" setting (Users & Access):
+// read ones go after N days, unread ones get twice as long so nobody loses
+// something they never saw.
+Schedule::call(function () {
+    if (! Schema::hasTable('notifications')) {
+        return;
+    }
+    $days = max(1, (int) app(SettingsService::class)->get('notif_retention_days', 90));
+    DB::table('notifications')->whereNotNull('read_at')->where('created_at', '<', now()->subDays($days))->delete();
+    DB::table('notifications')->whereNull('read_at')->where('created_at', '<', now()->subDays($days * 2))->delete();
+})->daily()->name('prune-notifications');
 
 // Look for a newer core release once a day and tell the administrators the
 // first time a given version shows up. Without this an update — including a
