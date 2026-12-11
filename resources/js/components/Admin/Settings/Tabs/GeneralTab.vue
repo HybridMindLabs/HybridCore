@@ -63,6 +63,7 @@ function detectTimezone() {
                         <Locate :size="12" :stroke-width="1.75" /> Detect
                     </button>
                 </div>
+                <p class="text-zinc-600 text-[11px]">When scheduled jobs run (backups, update checks, digests). Dates are stored in UTC.</p>
             </div>
         </div>
 

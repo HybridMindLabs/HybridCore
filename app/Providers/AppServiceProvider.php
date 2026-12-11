@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Auth\OAuthProviderRegistry;
 use App\Services\Bridge\BridgeService;
 use App\Services\Payments\PaymentManager;
+use App\Services\SettingsService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -70,6 +71,15 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(OAuthProviderRegistry $oauth): void
     {
+        // The site's timezone (Settings → General) decides when scheduled jobs
+        // run — "daily at 04:30" means 04:30 where the community lives. Dates
+        // are still stored in UTC; switching that on a live database would
+        // shift every timestamp already saved. Set here, before the console
+        // kernel builds the schedule. No database yet (install) means no change.
+        $tz = rescue(fn () => app(SettingsService::class)->get('timezone'), null, report: false);
+        if (is_string($tz) && in_array($tz, timezone_identifiers_list(), true)) {
+            config(['app.schedule_timezone' => $tz]);
+        }
 
         // Route every Gate::allows()/@can/$user->can() check through the
         // role-based permission system, so policies stay unnecessary for
