@@ -40,7 +40,7 @@ class CoreUpdater
      */
     private const GENERATED_FILES = ['package-lock.json', 'composer.lock'];
 
-    private const COMPOSER_INSTALL =['composer', 'install', '--no-interaction', '--no-dev', '--optimize-autoloader'];
+    private const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction', '--no-dev', '--optimize-autoloader'];
 
     private readonly UpdateProgress $progress;
 
