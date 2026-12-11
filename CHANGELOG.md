@@ -7,6 +7,42 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.13.0] — 2026-12-11
+
+### Added
+
+- branding, analytics, history and better UX
+- shared settings form for extensions and themes
+- prune notifications and server history
+- add account actions to the user page
+- put back lock files the server rewrote instead of stopping
+- group header links into Servers, Community and Info menus
+- move header links that do not fit into a More menu
+- let extensions register their own badges
+- convert older images to WebP and repoint their uses
+- run updates in the background, check health and roll back
+- show live progress while the system updates
+- add a finance report
+- add a block page builder and a media library
+
+### Fixed
+
+- apply the site timezone to scheduled jobs
+- make vue-tsc pass and run it in CI
+- clear the findings raised by the newer Larastan
+- style article bodies with the typography plugin
+- render bodies like the editor preview
+
+### Changed
+
+- perf(ui): soften the hero glows with a mask instead of a blur filter
+- refactor: split the admin servers, dashboard and news pages
+- refactor: split the server pages and public layout into components
+- refactor: split the updater and extension manager
+- refactor: split the home and settings pages into components
+
+---
+
 ## [0.12.0] — 2026-11-17
 
 ### Added
