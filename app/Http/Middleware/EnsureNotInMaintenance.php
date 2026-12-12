@@ -31,7 +31,7 @@ class EnsureNotInMaintenance
             return $next($request);
         }
 
-        $message = (string) ($this->settings->get('maintenance_message') ?: 'We are performing scheduled maintenance. We\'ll be back soon.');
-        abort(503, $message);
+        // Without a custom message the page shows its own, translated text.
+        abort(503, (string) $this->settings->get('maintenance_message'));
     }
 }

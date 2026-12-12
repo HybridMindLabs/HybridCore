@@ -6,6 +6,7 @@ use App\Models\IpBan;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 class CheckIpBan
 {
@@ -18,7 +19,9 @@ class CheckIpBan
                     return str_contains($ban->ip, '/') ? $this->ipInCidr($ip, $ban->ip) : $ban->ip === $ip;
                 });
                 if ($ban) {
-                    return response()->view('errors.ip-banned', ['reason' => $ban->reason], 403);
+                    return $request->header('X-Inertia')
+                        ? Inertia::location(url('/'))
+                        : response()->view('errors.ip-banned', ['reason' => $ban->reason], 403);
                 }
             } catch (QueryException) {
                 // table may not exist yet (installer / fresh migration)

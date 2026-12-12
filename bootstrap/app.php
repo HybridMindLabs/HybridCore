@@ -14,6 +14,7 @@ use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TrackLastSeen;
 use App\Http\Middleware\TrackPageView;
 use App\Services\Installer\InstallationStateService;
+use App\Support\ErrorPage;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -146,4 +148,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return null; // default handling
         });
+
+        // The code shown on the error page, so the entry can be found in System Logs.
+        $exceptions->context(fn (): array => app()->runningInConsole() && ! app()->runningUnitTests()
+            ? []
+            : ['error_id' => ErrorPage::reference()]);
+
+        $exceptions->respond(fn (Response $response, Throwable $e, Request $request) => ErrorPage::forInertia($response, $request));
     })->create();

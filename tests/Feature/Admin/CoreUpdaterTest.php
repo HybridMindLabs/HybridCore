@@ -401,7 +401,7 @@ class CoreUpdaterTest extends TestCase
         $this->artisan('down');
 
         auth()->logout();
-        $this->get('/')->assertStatus(503)->assertSee('installing an update');
+        $this->get('/')->assertStatus(503)->assertSee('Installing an update');
     }
 
     public function test_the_health_check_passes_on_a_working_site(): void
