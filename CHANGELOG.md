@@ -7,6 +7,14 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.16.1] — 2026-12-12
+
+### Fixed
+
+- stop the renderer after a build and skip the admin panel
+
+---
+
 ## [0.16.0] — 2026-12-12
 
 ### Added
