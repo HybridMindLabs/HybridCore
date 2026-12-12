@@ -114,7 +114,6 @@ class CoreUpdater
             'php artisan migrate',
             'php artisan hybridcore:themes:sync',
             $build ? 'php artisan hybridcore:build' : null,
-            $build && config('inertia.ssr.enabled') ? 'restart SSR renderer' : null,
             'php artisan optimize:clear',
             'php artisan queue:restart',
             'health check',
@@ -169,7 +168,6 @@ class CoreUpdater
                 // Restores the previous bundle itself when the build fails.
                 $this->artisanStep('hybridcore:build', ['--sync' => true]);
                 $built = true;
-                $this->restartSsr();
             }
 
             $this->artisanStep('optimize:clear');
@@ -209,19 +207,18 @@ class CoreUpdater
     /** @return array<int, string> */
     public function revertPlan(bool $restoreDatabase = false): array
     {
-        return array_values(array_filter([
+        return [
             'maintenance on',
             $restoreDatabase ? 'restore database backup' : 'roll back database changes',
             'git reset to previous version',
             'fix folder permissions',
             'composer install',
             'php artisan hybridcore:build',
-            config('inertia.ssr.enabled') ? 'restart SSR renderer' : null,
             'php artisan optimize:clear',
             'php artisan queue:restart',
             'health check',
             'maintenance off',
-        ]));
+        ];
     }
 
     /**
@@ -277,7 +274,6 @@ class CoreUpdater
             $this->fixPermissions();
             $this->step('composer install', self::COMPOSER_INSTALL);
             $this->artisanStep('hybridcore:build', ['--sync' => true]);
-            $this->restartSsr();
             $this->artisanStep('optimize:clear');
             $this->artisanStep('queue:restart');
             $this->healthCheck($secret);
@@ -368,18 +364,6 @@ class CoreUpdater
         $this->begin('fix folder permissions');
         [$ok, $out] = $this->exec(['chmod', '-R', 'ug+rwX', storage_path(), base_path('bootstrap/cache')]);
         $this->record('fix folder permissions', trim($out) ?: 'OK', $ok);
-    }
-
-    private function restartSsr(): void
-    {
-        if (! config('inertia.ssr.enabled')) {
-            return;
-        }
-
-        // Needs a pre-authorised narrow sudo rule; -n fails fast instead of prompting.
-        $this->begin('restart SSR renderer');
-        [$ok, $out] = $this->exec(['sudo', '-n', 'systemctl', 'restart', 'hybridcore-ssr']);
-        $this->record('restart SSR renderer', trim($out) ?: 'Restarted hybridcore-ssr.', $ok);
     }
 
     /**

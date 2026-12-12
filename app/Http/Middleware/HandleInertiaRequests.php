@@ -41,6 +41,14 @@ class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
 
+    /**
+     * The panel is behind a login, so server rendering gains it nothing, and
+     * its pages are free to use browser APIs during setup.
+     *
+     * @var array<int, string>
+     */
+    protected $withoutSsr = ['admin', 'admin/*'];
+
     public function __construct(
         private readonly SettingsService $settings,
         private readonly ThemeResolver $themeResolver,

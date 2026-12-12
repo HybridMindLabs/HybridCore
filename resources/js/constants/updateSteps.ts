@@ -9,7 +9,6 @@ export const STEP_LABELS: Record<string, string> = {
     'php artisan migrate': 'Update the database',
     'php artisan hybridcore:themes:sync': 'Refresh themes',
     'php artisan hybridcore:build': 'Build the site files',
-    'restart SSR renderer': 'Restart the page renderer',
     'php artisan optimize:clear': 'Clear caches',
     'php artisan queue:restart': 'Restart background workers',
     'health check': 'Check that the site works',

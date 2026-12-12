@@ -28,7 +28,7 @@ class UpdateProgress
         'maintenance on' => 1, 'git fetch' => 4, 'git pull' => 3, 'fix folder permissions' => 1,
         'composer install' => 20, 'database backup' => 6, 'php artisan migrate' => 8,
         'php artisan hybridcore:themes:sync' => 2, 'php artisan hybridcore:build' => 40,
-        'restart SSR renderer' => 2, 'php artisan optimize:clear' => 2, 'php artisan queue:restart' => 1,
+        'php artisan optimize:clear' => 2, 'php artisan queue:restart' => 1,
         'health check' => 3, 'maintenance off' => 1, 'restore database backup' => 8,
         'roll back database changes' => 4, 'git reset to previous version' => 2,
     ];

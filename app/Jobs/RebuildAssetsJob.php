@@ -7,6 +7,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -68,6 +69,8 @@ class RebuildAssetsJob implements ShouldQueue
 
         File::deleteDirectory($backupDir);
 
+        $this->recycleSsr();
+
         Cache::put('assets.rebuild_status', 'done', now()->addDay());
         Cache::put('assets.rebuild_at', now()->toIso8601String(), now()->addDay());
 
@@ -79,6 +82,18 @@ class RebuildAssetsJob implements ShouldQueue
         Cache::put('assets.rebuild_status', 'failed', now()->addHour());
 
         Log::error('RebuildAssetsJob failed', ['exception' => $e->getMessage()]);
+    }
+
+    /**
+     * The renderer keeps the old bundle in memory and looks for files the build
+     * just replaced. Stopping it is enough: systemd or Supervisor starts it
+     * again with the new bundle, and pages render in the browser until then.
+     */
+    private function recycleSsr(): void
+    {
+        if (config('inertia.ssr.enabled')) {
+            rescue(fn () => Artisan::call('inertia:stop-ssr', ['--graceful' => true]));
+        }
     }
 
     /** @param array<int, string> $dirs */
