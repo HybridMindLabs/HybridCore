@@ -166,7 +166,6 @@ Route::middleware('perm:system.view')->group(function (): void {
     Route::get('/activity-log', [ActivityLogController::class, 'index'])->name('admin.activity-log.index');
     Route::get('/system-logs', [SystemLogController::class, 'index'])->name('admin.system-logs.index');
     Route::get('/system-logs/download', [SystemLogController::class, 'download'])->name('admin.system-logs.download');
-    Route::post('/system-logs/clear', [SystemLogController::class, 'clear'])->name('admin.system-logs.clear');
     Route::get('/system-health', [SystemHealthController::class, 'index'])->name('admin.system-health.index');
     Route::get('/updates', [UpdateController::class, 'index'])->name('admin.updates.index');
     Route::get('/backup', [BackupController::class, 'index'])->name('admin.backup.index');
@@ -174,6 +173,7 @@ Route::middleware('perm:system.view')->group(function (): void {
 
 // System management actions
 Route::middleware('perm:system.manage')->group(function (): void {
+    Route::post('/system-logs/clear', [SystemLogController::class, 'clear'])->name('admin.system-logs.clear');
     Route::post('/system-health/clear-cache', [SystemHealthController::class, 'clearCache'])->name('admin.system-health.clear-cache');
     Route::post('/system-health/clear-config', [SystemHealthController::class, 'clearConfigCache'])->name('admin.system-health.clear-config');
     Route::post('/system-health/clear-routes', [SystemHealthController::class, 'clearRouteCache'])->name('admin.system-health.clear-routes');
