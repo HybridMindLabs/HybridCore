@@ -16,7 +16,7 @@ class TrackLastSeen
             if (! $user->last_seen_at || $user->last_seen_at->lt(now()->subMinutes(2))) {
                 $wasOffline = ! $user->last_seen_at || $user->last_seen_at->lt(now()->subMinutes(5));
 
-                $user->updateQuietly(['last_seen_at' => now()]);
+                $user->forceFill(['last_seen_at' => now()])->saveQuietly();
 
                 if ($wasOffline) {
                     UserOnlineStatusChanged::dispatch($user->id, $user->username, true);

@@ -67,4 +67,13 @@ class MembersTest extends TestCase
             ->has('members.data.0.is_online')
         );
     }
+
+    public function test_any_page_visit_records_last_seen(): void
+    {
+        $user = User::factory()->create(['last_seen_at' => null]);
+
+        $this->actingAs($user)->get(route('members.index'))->assertOk();
+
+        $this->assertNotNull($user->fresh()->last_seen_at);
+    }
 }
