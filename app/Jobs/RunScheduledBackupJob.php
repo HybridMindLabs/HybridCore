@@ -41,14 +41,17 @@ class RunScheduledBackupJob implements ShouldQueue
             return true;
         }
 
-        $daysSince = Carbon::parse($lastRun)->diffInDays(now());
-
-        return match ($schedule) {
-            'daily' => $daysSince >= 1,
-            'weekly' => $daysSince >= 7,
-            'monthly' => $daysSince >= 28,
-            default => false,
+        $interval = match ($schedule) {
+            'daily' => 1,
+            'weekly' => 7,
+            'monthly' => 28,
+            default => null,
         };
+
+        // Whole calendar days: the last run is stamped a few seconds after the
+        // scheduled minute, so counting 24-hour periods would skip a day.
+        return $interval !== null
+            && Carbon::parse($lastRun)->setTimezone(now()->getTimezone())->startOfDay()->addDays($interval)->lte(now());
     }
 
     public function handle(DatabaseBackupService $backups, SettingsService $settings, ActivityLogService $activity): void

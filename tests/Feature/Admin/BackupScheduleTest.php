@@ -154,4 +154,21 @@ class BackupScheduleTest extends TestCase
 
         $this->assertFalse(RunScheduledBackupJob::isDue());
     }
+
+    public function test_backup_is_due_on_the_right_day_when_the_last_run_finished_late(): void
+    {
+        $settings = app(SettingsService::class);
+        $settings->set('backup_time', '03:00');
+        $settings->set('backup_last_run_at', Carbon::parse('2026-12-01 03:00:09')->toIso8601String());
+
+        foreach (['daily' => 1, 'weekly' => 7, 'monthly' => 28] as $schedule => $days) {
+            $settings->set('backup_schedule', $schedule);
+
+            Carbon::setTestNow(Carbon::parse('2026-12-01 03:00:01')->addDays($days - 1));
+            $this->assertFalse(RunScheduledBackupJob::isDue(), "{$schedule}: too early");
+
+            Carbon::setTestNow(Carbon::parse('2026-12-01 03:00:01')->addDays($days));
+            $this->assertTrue(RunScheduledBackupJob::isDue(), "{$schedule}: due");
+        }
+    }
 }
