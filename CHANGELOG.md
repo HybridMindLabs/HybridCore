@@ -7,6 +7,15 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.15.1] — 2026-12-12
+
+### Fixed
+
+- run scheduled backups on the right day
+- detect a stopped scheduler or queue worker
+
+---
+
 ## [0.15.0] — 2026-12-12
 
 ### Added
