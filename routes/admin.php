@@ -215,6 +215,7 @@ Route::middleware('perm:extensions.manage')->group(function (): void {
     Route::post('/extensions/import/confirm', [ExtensionController::class, 'confirmImport'])->middleware('sudo')->name('admin.extensions.import.confirm')->middleware('throttle:10,1,admin-extensions-import-confirm');
     Route::post('/extensions/bulk', [ExtensionController::class, 'bulkAction'])->name('admin.extensions.bulk');
     Route::post('/extensions/check-updates', [ExtensionController::class, 'checkUpdates'])->name('admin.extensions.check-updates');
+    Route::post('/extensions/github-token', [ExtensionController::class, 'githubToken'])->middleware(['sudo', 'throttle:10,1,admin-extensions-github-token'])->name('admin.extensions.github-token');
     Route::post('/extensions/{extension}/update', [ExtensionController::class, 'update'])->name('admin.extensions.update');
     Route::post('/extensions/{extension}/license', [ExtensionController::class, 'license'])->name('admin.extensions.license');
     Route::post('/extensions/{extension}/settings', [ExtensionController::class, 'settings'])->name('admin.extensions.settings');

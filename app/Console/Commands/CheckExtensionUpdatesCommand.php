@@ -28,10 +28,17 @@ class CheckExtensionUpdatesCommand extends Command
 
     public function handle(ExtensionUpdateService $updates): int
     {
-        $available = $updates->checkAll(fresh: true);
+        $statuses = $updates->statuses(fresh: true);
+        $available = array_filter(array_map(fn (array $status) => $status['release'], $statuses));
+
+        foreach ($statuses as $slug => $status) {
+            if (! in_array($status['state'], [ExtensionUpdateService::CURRENT, ExtensionUpdateService::AVAILABLE, ExtensionUpdateService::NO_FEED], true)) {
+                $this->warn("{$slug}: could not be checked ({$status['state']})");
+            }
+        }
 
         if ($available === []) {
-            $this->info('All extensions are up to date.');
+            $this->info('No new versions found.');
 
             return self::SUCCESS;
         }

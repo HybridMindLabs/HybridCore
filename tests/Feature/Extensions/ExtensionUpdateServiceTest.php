@@ -3,11 +3,16 @@
 namespace Tests\Feature\Extensions;
 
 use App\Models\Extension;
+use App\Models\User;
+use App\Services\Extensions\ExtensionBootCheck;
 use App\Services\Extensions\ExtensionUpdateService;
+use App\Services\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -404,6 +409,144 @@ class ExtensionUpdateServiceTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertStringNotContainsString('signature', $e->getMessage());
         }
+    }
+
+    // ── Shared GitHub token and statuses ──────────────────────────────────
+
+    private const TOKEN = 'github_pat_abcdefghijklmnopqrstuvwxyz';
+
+    private function ownExtension(string $url = 'https://api.github.com/repos/HybridMindLabs/demo/releases/latest'): Extension
+    {
+        app(SettingsService::class)->set(ExtensionUpdateService::TOKEN_SETTING, self::TOKEN);
+
+        return $this->extension(['update_url' => $url]);
+    }
+
+    private function privateRelease(): array
+    {
+        return $this->githubRelease([[
+            'name' => 'demo.zip',
+            'url' => 'https://api.github.com/repos/HybridMindLabs/demo/releases/assets/9',
+            'browser_download_url' => 'https://github.com/HybridMindLabs/demo/releases/download/v2.0.0/demo.zip',
+        ]]);
+    }
+
+    public function test_the_shared_token_opens_our_own_private_releases(): void
+    {
+        Http::fake([
+            '*/releases/latest' => Http::response($this->privateRelease()),
+            '*/releases/assets/9' => Http::response('nope', 404),
+        ]);
+        $ext = $this->ownExtension();
+
+        $this->assertSame('available', $this->service()->status($ext)['state']);
+        $this->assertSame('shared', $this->service()->accessSource($ext));
+
+        try {
+            $this->service()->apply($ext);
+        } catch (\RuntimeException) {
+            // Only the download request matters.
+        }
+
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/assets/9') && $r->hasHeader('Authorization', 'Bearer '.self::TOKEN));
+    }
+
+    #[DataProvider('foreignUrls')]
+    public function test_the_shared_token_never_leaves_our_own_repositories(string $url): void
+    {
+        Http::fake(['*' => Http::response([], 404)]);
+        $ext = $this->ownExtension($url);
+
+        $this->service()->status($ext);
+
+        $this->assertNull($this->service()->accessSource($ext));
+        Http::assertSent(fn () => true);
+        Http::assertNotSent(fn ($r) => $r->hasHeader('Authorization'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function foreignUrls(): array
+    {
+        return [
+            'other owner' => ['https://api.github.com/repos/evil/demo/releases/latest'],
+            'owner prefix' => ['https://api.github.com/repos/HybridMindLabsEvil/demo/releases/latest'],
+            'other host' => ['https://api.github.com.evil.test/repos/HybridMindLabs/demo/releases/latest'],
+            'userinfo' => ['https://api.github.com@evil.test/repos/HybridMindLabs/demo/releases/latest'],
+            'traversal' => ['https://api.github.com/repos/HybridMindLabs/../evil/releases/latest'],
+            'newline' => ["https://api.github.com/repos/HybridMindLabs/demo/releases/latest\n"],
+        ];
+    }
+
+    public function test_an_own_key_wins_over_the_shared_token(): void
+    {
+        Http::fake(['*' => Http::response($this->privateRelease())]);
+        $ext = $this->ownExtension();
+        $ext->forceFill(['license_key' => 'lic_own'])->save();
+
+        $this->service()->status($ext);
+
+        Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer lic_own'));
+        $this->assertSame('own', $this->service()->accessSource($ext));
+    }
+
+    public function test_each_failure_is_told_apart(): void
+    {
+        $ext = $this->ownExtension();
+        $state = function (array $fake) use ($ext): string {
+            Http::swap(new Factory);
+            Http::fake($fake);
+
+            return $this->service()->status($ext, fresh: true)['state'];
+        };
+
+        $this->assertSame('denied', $state(['*' => Http::response([], 404)]));
+        $this->assertSame('no_release', $state(['*/releases/latest' => Http::response([], 404), '*' => Http::response(['id' => 1])]));
+        $this->assertSame('bad_token', $state(['*' => Http::sequence()->push([], 401)->push([], 404)]));
+        $this->assertSame('rate_limited', $state(['*' => Http::response([], 403, ['X-RateLimit-Remaining' => '0'])]));
+        $this->assertSame('error', $state(['*' => Http::response([], 500)]));
+        $this->assertSame('no_release', $state(['*' => Http::response($this->githubRelease([]))]));
+        $this->assertSame('current', $state(['*' => Http::response(['tag_name' => 'v1.0.0'] + $this->privateRelease())]));
+    }
+
+    public function test_an_expired_token_does_not_block_a_public_release(): void
+    {
+        Http::fake(['*' => Http::sequence()->push([], 401)->push($this->privateRelease())]);
+
+        $status = $this->service()->status($this->ownExtension());
+
+        $this->assertSame('available', $status['state']);
+        $this->assertStringStartsWith('https://github.com/', $status['release']['download_url']);
+    }
+
+    public function test_admin_saves_and_removes_the_token_without_it_coming_back(): void
+    {
+        Http::fake(['*' => Http::response([], 404)]);
+        $this->extension(['update_url' => 'https://api.github.com/repos/HybridMindLabs/demo/releases/latest']);
+        file_put_contents(storage_path('installed.lock'), 'installed');
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+
+        $this->post(route('admin.extensions.github-token'), ['token' => 'not a token'])->assertSessionHasErrors('token');
+        $this->post(route('admin.extensions.github-token'), ['token' => self::TOKEN])->assertRedirect(route('admin.extensions.index'));
+
+        $this->assertStringNotContainsString(self::TOKEN, (string) DB::table('settings')->where('key', ExtensionUpdateService::TOKEN_SETTING)->value('value'));
+        $this->assertStringNotContainsString(self::TOKEN, (string) DB::table('activity_log')->get()->toJson());
+        $this->get(route('admin.extensions.index'))->assertOk()->assertDontSee(self::TOKEN)
+            ->assertInertia(fn ($page) => $page->where('githubToken.saved', true)->where('githubToken.owner', 'HybridMindLabs'));
+
+        $this->post(route('admin.extensions.github-token'), ['token' => ''])->assertRedirect();
+        $this->assertFalse($this->service()->hasSharedToken());
+        @unlink(storage_path('installed.lock'));
+    }
+
+    public function test_boot_check_only_trusts_evidence_against_the_extension(): void
+    {
+        $ext = $this->extension();
+        $check = new ExtensionBootCheck;
+
+        $this->assertSame('Error: boom', $check->interpret($ext, 1, "x\nBOOT_FAILED: Error: boom\n"));
+        $this->assertNotNull($check->interpret($ext, 255, 'PHP Fatal error: Cannot redeclare x() in /app/extensions/hybridcore/demo/src/a.php on line 3'));
+        $this->assertNull($check->interpret($ext, 255, 'PHP Fatal error: Composer requires PHP >= 8.3 in /app/vendor/x.php'));
+        $this->assertNull($check->interpret($ext, 0, 'BOOT_OK'));
     }
 
     protected function tearDown(): void

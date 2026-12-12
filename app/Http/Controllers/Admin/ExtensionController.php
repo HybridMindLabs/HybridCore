@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Extension;
 use App\Models\ExtensionSetting;
 use App\Providers\ExtensionServiceProvider;
+use App\Services\ActivityLogService;
 use App\Services\Extensions\ExtensionManager;
 use App\Services\Extensions\ExtensionSettingsResolver;
 use App\Services\Extensions\ExtensionUpdateService;
 use App\Services\Extensions\Registries\SettingsRegistry;
+use App\Services\SettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ class ExtensionController extends Controller
         private readonly SettingsRegistry $settingsRegistry,
         private readonly ExtensionUpdateService $updates,
         private readonly ExtensionSettingsResolver $extensionSettings,
+        private readonly SettingsService $settings,
+        private readonly ActivityLogService $activity,
     ) {}
 
     /**
@@ -34,14 +38,48 @@ class ExtensionController extends Controller
      */
     public function checkUpdates(): RedirectResponse
     {
-        $found = count($this->updates->checkAll(fresh: true));
+        return $this->checkResult();
+    }
+
+    /** Check every feed now and say what was found, including the ones that could not be read. */
+    private function checkResult(string $prefix = ''): RedirectResponse
+    {
+        $states = collect($this->updates->statuses(fresh: true))->countBy('state');
+        $found = $states->get(ExtensionUpdateService::AVAILABLE, 0);
+        $unread = $states->only([
+            ExtensionUpdateService::DENIED, ExtensionUpdateService::BAD_TOKEN,
+            ExtensionUpdateService::RATE_LIMITED, ExtensionUpdateService::ERROR,
+        ])->sum();
+
+        $message = trim($prefix.' '.($found === 0 ? 'No new versions found.' : "{$found} extension(s) have an update available."));
 
         return redirect()->route('admin.extensions.index')->with(
-            'success',
-            $found === 0
-                ? 'All extensions are up to date.'
-                : "{$found} extension(s) have an update available.",
+            $unread > 0 ? 'error' : 'success',
+            $unread > 0 ? "{$message} {$unread} extension(s) could not be checked." : $message,
         );
+    }
+
+    /**
+     * Store (or clear) the GitHub token shared by our own private extensions.
+     * Like a license key, it is never sent back to the browser.
+     */
+    public function githubToken(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'token' => ['nullable', 'string', 'max:255', 'regex:/\A(github_pat_|ghp_)[A-Za-z0-9_]{20,}\z/'],
+        ], ['token.regex' => 'This does not look like a GitHub token. It starts with github_pat_ or ghp_.']);
+
+        $token = (string) ($data['token'] ?? '');
+
+        if ($token === '') {
+            $this->settings->forget(ExtensionUpdateService::TOKEN_SETTING);
+            $this->activity->log('extensions.token_removed', 'Removed the GitHub token for extension updates');
+        } else {
+            $this->settings->set(ExtensionUpdateService::TOKEN_SETTING, $token);
+            $this->activity->log('extensions.token_saved', 'Saved the GitHub token for extension updates');
+        }
+
+        return $this->checkResult($token === '' ? 'Token removed.' : 'Token saved.');
     }
 
     /**
@@ -94,14 +132,14 @@ class ExtensionController extends Controller
         $settingsMap = collect($this->settingsRegistry->compose())->keyBy('slug');
 
         // Cached (hourly) — the page must not wait on every author's server.
-        $available = $this->updates->checkAll();
+        $statuses = $this->updates->statuses();
 
         $bootErrors = Cache::get(ExtensionServiceProvider::BOOT_ERRORS_KEY, []);
 
         $extensions = Extension::orderBy('name')
             ->get()
             ->filter(fn (Extension $ext) => is_dir(base_path('extensions/'.$ext->path)))
-            ->map(function (Extension $ext) use ($settingsMap, $available, $bootErrors) {
+            ->map(function (Extension $ext) use ($settingsMap, $statuses, $bootErrors) {
                 $settingsSlug = str($ext->path)->afterLast('/')->toString();
                 $settingsPage = $settingsMap->get($settingsSlug);
 
@@ -117,7 +155,10 @@ class ExtensionController extends Controller
                     'settings_url' => $settingsPage ? $settingsPage['url'] : null,
                     'installed_at' => $ext->installed_at?->toDateString(),
                     'enabled_at' => $ext->enabled_at?->toDateTimeString(),
-                    'update' => $available[$ext->slug] ?? null,
+                    'update' => $statuses[$ext->slug]['release'] ?? null,
+                    'update_state' => $statuses[$ext->slug]['state'] ?? ExtensionUpdateService::NO_FEED,
+                    'access' => $this->updates->accessSource($ext),
+                    'git_checkout' => $this->updates->isGitCheckout($ext),
                     'boot_error' => $bootErrors[$ext->path] ?? null,
                     'requires_license' => (bool) ($ext->metadata['requires_license'] ?? false),
                     'has_license' => filled($ext->license_key),
@@ -127,6 +168,10 @@ class ExtensionController extends Controller
 
         return Inertia::render('Admin/Extensions/Index', [
             'extensions' => $extensions,
+            'githubToken' => [
+                'saved' => $this->updates->hasSharedToken(),
+                'owner' => $this->updates->tokenOwner(),
+            ],
             'rebuild' => [
                 'status' => $this->manager->rebuildStatus(),
                 'last_at' => $this->manager->lastRebuildAt(),
@@ -151,6 +196,7 @@ class ExtensionController extends Controller
                 'metadata' => $extension->metadata,
                 // Presence only — the key itself never leaves the server.
                 'has_license' => filled($extension->license_key),
+                'shared_access' => $this->updates->accessSource($extension) === 'shared',
                 'requires_license' => (bool) ($extension->metadata['requires_license'] ?? false),
                 'update_url' => $extension->metadata['update_url'] ?? null,
                 'installed_at' => $extension->installed_at?->toDateTimeString(),

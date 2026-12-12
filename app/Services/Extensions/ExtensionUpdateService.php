@@ -3,6 +3,8 @@
 namespace App\Services\Extensions;
 
 use App\Models\Extension;
+use App\Services\SettingsService;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -41,6 +43,11 @@ use Throwable;
  * purchase. Without a key nothing extra is sent, so free extensions are
  * unaffected.
  *
+ * An administrator can also store one GitHub token for all private extensions
+ * of the core's own organisation. It is only ever sent to that organisation's
+ * repositories on api.github.com, so another author's update_url cannot
+ * collect it. An extension's own key takes precedence.
+ *
  * Every URL must be HTTPS: the download ends up as executable code, so it must
  * not be interceptable in transit, and a license key must never travel in the
  * clear.
@@ -60,7 +67,7 @@ use Throwable;
  */
 class ExtensionUpdateService
 {
-    private const CACHE_PREFIX = 'hybridcore.extension_update.';
+    private const CACHE_PREFIX = 'hybridcore.extension_release.';
 
     private const CACHE_TTL = 3600;
 
@@ -69,20 +76,45 @@ class ExtensionUpdateService
 
     private const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 
-    public function __construct(private readonly ExtensionManager $manager) {}
+    public const TOKEN_SETTING = 'extensions_github_token';
+
+    public const CURRENT = 'current';
+
+    public const AVAILABLE = 'available';
+
+    /** The manifest declares no usable update_url. */
+    public const NO_FEED = 'no_feed';
+
+    /** The repository is private or missing, or the key does not cover it. */
+    public const DENIED = 'denied';
+
+    /** GitHub no longer accepts the key: expired, revoked or mistyped. */
+    public const BAD_TOKEN = 'bad_token';
+
+    public const RATE_LIMITED = 'rate_limited';
+
+    /** The repository is readable but offers nothing installable. */
+    public const NO_RELEASE = 'no_release';
+
+    public const ERROR = 'error';
+
+    public function __construct(
+        private readonly ExtensionManager $manager,
+        private readonly SettingsService $settings,
+    ) {}
 
     /**
-     * The newer release for one extension, or null when it is current, has no
-     * feed, or the feed could not be read.
+     * Where one extension stands against its feed. The release is present only
+     * when it is newer than what is installed.
      *
-     * @return array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null
+     * @return array{state: string, release: array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null}
      */
-    public function check(Extension $extension, bool $fresh = false): ?array
+    public function status(Extension $extension, bool $fresh = false): array
     {
         $feedUrl = $this->feedUrl($extension);
 
         if ($feedUrl === null) {
-            return null;
+            return ['state' => self::NO_FEED, 'release' => null];
         }
 
         $key = self::CACHE_PREFIX.$extension->slug;
@@ -91,23 +123,38 @@ class ExtensionUpdateService
             Cache::forget($key);
         }
 
-        $license = $this->licenseKey($extension);
+        // Failures are cached too, so the page does not retry them on every view.
+        $result = Cache::remember($key, self::CACHE_TTL, fn () => $this->fetchFeed($extension, $feedUrl));
 
-        $release = Cache::remember($key, self::CACHE_TTL, function () use ($feedUrl, $license) {
-            return $this->fetchFeed($feedUrl, $license) ?? [];
-        });
-
-        // fetchFeed() returns null for anything unusable and is cached as [],
-        // so an empty array is the "no usable release" case.
-        if ($release === []) {
-            return null;
+        if ($result['release'] === null) {
+            return $result;
         }
 
-        if (version_compare((string) $release['version'], (string) $extension->version, '<=')) {
-            return null;
-        }
+        return version_compare($result['release']['version'], (string) $extension->version, '<=')
+            ? ['state' => self::CURRENT, 'release' => null]
+            : ['state' => self::AVAILABLE, 'release' => $result['release']];
+    }
 
-        return $release;
+    /**
+     * Every installed extension's status, keyed by slug.
+     *
+     * @return array<string, array{state: string, release: array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null}>
+     */
+    public function statuses(bool $fresh = false): array
+    {
+        return Extension::all()
+            ->mapWithKeys(fn (Extension $extension) => [$extension->slug => $this->status($extension, $fresh)])
+            ->all();
+    }
+
+    /**
+     * The newer release for one extension, or null when there is none to offer.
+     *
+     * @return array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null
+     */
+    public function check(Extension $extension, bool $fresh = false): ?array
+    {
+        return $this->status($extension, $fresh)['release'];
     }
 
     /**
@@ -117,17 +164,34 @@ class ExtensionUpdateService
      */
     public function checkAll(bool $fresh = false): array
     {
-        $available = [];
+        return array_filter(array_map(fn (array $status) => $status['release'], $this->statuses($fresh)));
+    }
 
-        foreach (Extension::all() as $extension) {
-            $release = $this->check($extension, $fresh);
+    /** Installed with git: swapping the folder would throw away its history and any local work. */
+    public function isGitCheckout(Extension $extension): bool
+    {
+        return file_exists(base_path('extensions/'.$extension->path.'/.git'));
+    }
 
-            if ($release !== null) {
-                $available[$extension->slug] = $release;
-            }
+    /** Which key an update check uses: the extension's own, the shared token, or none. */
+    public function accessSource(Extension $extension): ?string
+    {
+        if ($this->licenseKey($extension) !== null) {
+            return 'own';
         }
 
-        return $available;
+        return $this->sharedTokenFor((string) $this->feedUrl($extension)) !== null ? 'shared' : null;
+    }
+
+    /** The organisation the shared token may be used for. */
+    public function tokenOwner(): string
+    {
+        return Str::before((string) config('hybridcore.repository'), '/');
+    }
+
+    public function hasSharedToken(): bool
+    {
+        return filled($this->settings->get(self::TOKEN_SETTING));
     }
 
     /**
@@ -139,6 +203,10 @@ class ExtensionUpdateService
      */
     public function apply(Extension $extension): Extension
     {
+        if ($this->isGitCheckout($extension)) {
+            throw new RuntimeException("{$extension->name} was installed with git. Update it with git pull in extensions/{$extension->path}.");
+        }
+
         $release = $this->check($extension, fresh: true);
 
         if ($release === null) {
@@ -155,7 +223,7 @@ class ExtensionUpdateService
         $path = $dir.'/'.$token.'.zip';
 
         try {
-            $this->downloadTo($release['download_url'], $path, $this->licenseKey($extension));
+            $this->downloadTo($release['download_url'], $path, $this->credentialFor($extension, $release['download_url']));
         } catch (Throwable $e) {
             @unlink($path);
 
@@ -236,37 +304,76 @@ class ExtensionUpdateService
         return $key === '' ? null : $key;
     }
 
-    /**
-     * @return array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null
-     */
-    private function fetchFeed(string $url, ?string $license = null): ?array
+    /** The key to send to one URL: the extension's own, else the shared token where it applies. */
+    private function credentialFor(Extension $extension, string $url): ?string
     {
-        try {
-            $request = Http::timeout(8)->accept('application/json');
+        return $this->licenseKey($extension) ?? $this->sharedTokenFor($url);
+    }
 
-            if ($license !== null) {
-                $request = $request->withToken($license);
+    /**
+     * The shared token, only for release URLs of our own organisation. The
+     * pattern is anchored and allows no "..", so a crafted address cannot
+     * steer the token to someone else's repository.
+     */
+    private function sharedTokenFor(string $url): ?string
+    {
+        $owner = preg_quote($this->tokenOwner(), '#');
+
+        if ($owner === '' || ! preg_match("#\\Ahttps://api\\.github\\.com/repos/{$owner}/(?!\\.)[\\w.-]+/releases/(latest|tags/[\\w-][\\w.-]*|assets/\\d+)\\z#i", $url)) {
+            return null;
+        }
+
+        $token = trim((string) $this->settings->get(self::TOKEN_SETTING));
+
+        return $token === '' ? null : $token;
+    }
+
+    private function request(string $url, ?string $credential): Response
+    {
+        $request = Http::timeout(8)->accept('application/json');
+
+        return ($credential === null ? $request : $request->withToken($credential))->get($url);
+    }
+
+    /**
+     * @return array{state: string, release: array{version: string, download_url: string, notes: string, url: string, signature: ?string}|null}
+     */
+    private function fetchFeed(Extension $extension, string $url): array
+    {
+        $failed = fn (string $state) => ['state' => $state, 'release' => null];
+        $credential = $this->credentialFor($extension, $url);
+
+        try {
+            $response = $this->request($url, $credential);
+
+            // GitHub answers 401 to an expired token even for a public
+            // repository, which needs no token at all.
+            if ($response->status() === 401 && $credential !== null && $this->licenseKey($extension) === null) {
+                $credential = null;
+                $response = $this->request($url, null);
+
+                if (! $response->ok()) {
+                    return $failed(self::BAD_TOKEN);
+                }
             }
 
-            $response = $request->get($url);
+            if (! $response->ok()) {
+                return $failed($this->failureState($response, $url, $credential));
+            }
         } catch (Throwable) {
-            return null;
+            return $failed(self::ERROR);
         }
 
-        if (! $response->ok() || strlen($response->body()) > self::MAX_FEED_BYTES) {
-            return null;
-        }
-
-        $data = $response->json();
+        $data = strlen($response->body()) > self::MAX_FEED_BYTES ? null : $response->json();
 
         if (! is_array($data)) {
-            return null;
+            return $failed(self::ERROR);
         }
 
         // A GitHub releases endpoint can be pointed at directly, so an author
         // publishing there needs no feed of their own.
         if (isset($data['tag_name'])) {
-            $data = $this->fromGitHubRelease($data, $license !== null);
+            $data = $this->fromGitHubRelease($data, $credential !== null);
         }
 
         $version = $data['version'] ?? null;
@@ -275,16 +382,44 @@ class ExtensionUpdateService
         // An update we cannot fetch over HTTPS is not an update we can trust.
         if (! is_string($version) || $version === ''
             || ! is_string($download) || ! str_starts_with($download, 'https://')) {
-            return null;
+            return $failed(self::NO_RELEASE);
         }
 
-        return [
+        return ['state' => self::AVAILABLE, 'release' => [
             'version' => ltrim($version, 'v'),
             'download_url' => $download,
             'notes' => mb_substr((string) ($data['notes'] ?? ''), 0, 4000),
             'url' => is_string($data['url'] ?? null) ? $data['url'] : $download,
             'signature' => is_string($data['signature'] ?? null) ? $data['signature'] : null,
-        ];
+        ]];
+    }
+
+    /** Why a feed gave no release. GitHub answers 404 both for "no access" and "no release yet". */
+    private function failureState(Response $response, string $url, ?string $credential): string
+    {
+        $status = $response->status();
+
+        if ($status === 429 || ($status === 403 && $response->header('X-RateLimit-Remaining') === '0')) {
+            return self::RATE_LIMITED;
+        }
+
+        if ($status === 401) {
+            return $credential === null ? self::DENIED : self::BAD_TOKEN;
+        }
+
+        if ($status === 403) {
+            return self::DENIED;
+        }
+
+        if ($status !== 404) {
+            return self::ERROR;
+        }
+
+        if (! preg_match('#\Ahttps://api\.github\.com/repos/[\w.-]+/[\w.-]+(?=/releases/)#', $url, $m)) {
+            return self::NO_RELEASE;
+        }
+
+        return $this->request($m[0], $credential)->ok() ? self::NO_RELEASE : self::DENIED;
     }
 
     /**

@@ -36,6 +36,7 @@ class SettingsService
         'captcha_recaptcha_v2_secret_key',
         'captcha_recaptcha_v3_secret_key',
         'mail_password',
+        'extensions_github_token',
     ];
 
     public function get(string $key, mixed $default = null): mixed

@@ -181,6 +181,12 @@ your own endpoint can validate as a purchase before answering.
 
 Free extensions send no credential, so nothing changes for them.
 
+A site owner with several private extensions of the core's own organisation can
+save one GitHub token under **Admin → Extensions → Access to private
+extensions** instead of a key per extension. It is only sent to that
+organisation's repositories. Never give that token to customers: it opens the
+source of every repository it covers.
+
 > Every URL must be HTTPS. The download becomes executable code on the site, and
 > a license key must never travel in the clear.
 

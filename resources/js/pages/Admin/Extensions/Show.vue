@@ -20,6 +20,7 @@ interface ExtensionDetail {
     metadata: Record<string, unknown> | null;
     has_license: boolean;
     requires_license: boolean;
+    shared_access: boolean;
     update_url: string | null;
     installed_at: string | null;
     enabled_at: string | null;
@@ -170,13 +171,15 @@ async function uninstall() {
                             Active
                         </span>
                         <span
-                            v-else-if="extension.requires_license"
+                            v-else-if="extension.requires_license && !extension.shared_access"
                             class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold bg-amber-500/10 text-amber-400 border-amber-500/20"
                         >Required</span>
                     </div>
 
                     <p class="text-zinc-500 text-xs leading-relaxed mb-3">
-                        {{ extension.requires_license
+                        {{ extension.shared_access
+                            ? 'Updates use the shared GitHub token from the Extensions page. A key entered here replaces it for this extension.'
+                            : extension.requires_license
                             ? 'This is a paid extension. Enter the key you received with your purchase to receive updates.'
                             : 'Optional. Only needed if this extension is distributed from a private repository.' }}
                     </p>

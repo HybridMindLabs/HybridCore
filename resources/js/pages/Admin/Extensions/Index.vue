@@ -5,7 +5,11 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Puzzle, RefreshCw, ToggleRight, ToggleLeft, Settings, CheckCircle2, XCircle, Loader2, AlertTriangle, Hammer, Upload, ChevronDown, ArrowUpCircle, KeyRound, Search, X } from '@lucide/vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import PageHeader from '@/components/UI/PageHeader.vue';
+import GithubTokenPanel from '@/components/Admin/Extensions/GithubTokenPanel.vue';
+import UpdateAllDialog from '@/components/Admin/Extensions/UpdateAllDialog.vue';
 import { computed, ref } from 'vue';
+
+type UpdateState = 'current' | 'available' | 'no_feed' | 'denied' | 'bad_token' | 'rate_limited' | 'no_release' | 'error';
 
 interface Extension {
     id: number;
@@ -21,6 +25,12 @@ interface Extension {
     enabled_at: string | null;
     /** Present only when the extension's declared feed offers a newer release. */
     update: { version: string; url: string; notes: string } | null;
+    /** Why there is, or is not, an update to offer. */
+    update_state: UpdateState;
+    /** Which key update checks use. */
+    access: 'own' | 'shared' | null;
+    /** Installed with git, so the panel must not replace its folder. */
+    git_checkout: boolean;
     requires_license: boolean;
     has_license: boolean;
     /** Set when the extension is enabled but failed to load on the last request. */
@@ -34,7 +44,26 @@ interface RebuildInfo {
     last_at: string | null;
 }
 
-const props = defineProps<{ extensions: Extension[]; rebuild: RebuildInfo }>();
+const props = defineProps<{
+    extensions: Extension[];
+    rebuild: RebuildInfo;
+    githubToken: { saved: boolean; owner: string };
+}>();
+
+const UPDATE_STATES: Record<Exclude<UpdateState, 'available'>, { label: string; hint: string; cls: string }> = {
+    current:      { label: 'Up to date', hint: 'The newest release is installed.', cls: 'text-emerald-400/80' },
+    no_feed:      { label: 'Manual updates', hint: 'This extension declares no update address. Import new versions as a ZIP.', cls: 'text-zinc-500' },
+    denied:       { label: 'No access', hint: 'The repository is private or missing. Give the GitHub token access to it, or add a license key.', cls: 'text-amber-400' },
+    bad_token:    { label: 'Key rejected', hint: 'GitHub does not accept the key. It has probably expired.', cls: 'text-red-400' },
+    rate_limited: { label: 'GitHub limit reached', hint: 'Too many checks in the last hour. Try again later.', cls: 'text-amber-400' },
+    no_release:   { label: 'No release', hint: 'The author has not published an installable release yet.', cls: 'text-zinc-500' },
+    error:        { label: 'Check failed', hint: 'The update address did not give a usable answer.', cls: 'text-amber-400' },
+};
+
+const updatable = computed(() => props.extensions.filter((e): e is Extension & { update: NonNullable<Extension['update']> } => !!e.update && !e.git_checkout));
+const denied = computed(() => props.extensions.filter((e) => e.update_state === 'denied').map((e) => e.name));
+const tokenRejected = computed(() => props.extensions.some((e) => e.update_state === 'bad_token' && e.access === 'shared'));
+const updatingAll = ref(false);
 
 const rebuilding = ref(false);
 
@@ -281,8 +310,28 @@ function typeConf(type: string) {
                     <ArrowUpCircle :size="12" :stroke-width="2" :class="checkingUpdates ? 'animate-pulse' : ''" />
                     {{ checkingUpdates ? 'Checking…' : 'Check for updates' }}
                 </button>
+                <button
+                    v-if="updatable.length > 1"
+                    type="button"
+                    class="rounded-lg bg-blue-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-400"
+                    @click="updatingAll = true"
+                >
+                    Update all ({{ updatable.length }})
+                </button>
             </template>
         </PageHeader>
+
+        <UpdateAllDialog v-if="updatingAll" :items="updatable" @close="updatingAll = false" />
+
+        <GithubTokenPanel
+            v-if="extensions.length"
+            :saved="githubToken.saved"
+            :owner="githubToken.owner"
+            :rejected="tokenRejected"
+            :denied="denied"
+            :checking="checkingUpdates"
+            @test="checkUpdates"
+        />
 
         <!-- Import error -->
         <div v-if="importError" class="mb-4 flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-[13px]">
@@ -500,13 +549,13 @@ function typeConf(type: string) {
                                             <span
                                                 v-if="ext.requires_license"
                                                 class="inline-flex items-center gap-0.5 px-1 py-0.5 rounded border text-[9px] font-semibold shrink-0"
-                                                :class="ext.has_license
+                                                :class="ext.access
                                                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                                                     : 'bg-amber-500/10 text-amber-400 border-amber-500/20'"
-                                                :title="ext.has_license ? 'License key stored' : 'Paid — a license key is required for updates'"
+                                                :title="ext.access === 'own' ? 'License key stored' : ext.access === 'shared' ? 'Uses the shared GitHub token' : 'Paid: a license key is required for updates'"
                                             >
                                                 <KeyRound :size="8" :stroke-width="2.5" />
-                                                {{ ext.has_license ? 'Licensed' : 'No key' }}
+                                                {{ ext.access === 'own' ? 'Licensed' : ext.access === 'shared' ? 'Shared token' : 'No key' }}
                                             </span>
                                         </div>
                                         <p class="text-[11px] font-mono text-zinc-600 truncate">{{ ext.slug }}</p>
@@ -518,7 +567,7 @@ function typeConf(type: string) {
                             <td class="px-3 py-3 align-middle whitespace-nowrap">
                                 <div class="flex items-center gap-2">
                                     <span class="text-xs font-mono text-zinc-300">v{{ ext.version }}</span>
-                                    <button v-if="ext.update" type="button"
+                                    <button v-if="ext.update && !ext.git_checkout" type="button"
                                         class="flex items-center gap-1 rounded-full border border-blue-500/40 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-400 transition hover:bg-blue-500/20 disabled:opacity-50"
                                         :disabled="updating === ext.slug"
                                         :title="ext.update.notes || `Update to v${ext.update.version}`"
@@ -527,6 +576,10 @@ function typeConf(type: string) {
                                         {{ updating === ext.slug ? 'Updating…' : `→ v${ext.update.version}` }}
                                     </button>
                                 </div>
+                                <p v-if="ext.update && ext.git_checkout" class="mt-0.5 text-[11px] text-blue-400" title="Installed with git. Run git pull in its folder.">v{{ ext.update.version }} via git pull</p>
+                                <p v-else-if="ext.update_state !== 'available'" class="mt-0.5 text-[11px]" :class="UPDATE_STATES[ext.update_state].cls" :title="UPDATE_STATES[ext.update_state].hint">
+                                    {{ UPDATE_STATES[ext.update_state].label }}
+                                </p>
                             </td>
 
                             <!-- Status -->
