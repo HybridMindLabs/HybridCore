@@ -7,6 +7,19 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.15.0] — 2026-12-12
+
+### Added
+
+- shared GitHub token, update statuses and update all
+- roll back an update that does not boot
+
+### Fixed
+
+- wrap page header actions on small screens
+
+---
+
 ## [0.14.0] — 2026-12-12
 
 ### Added
