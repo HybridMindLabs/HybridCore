@@ -3,14 +3,17 @@
 namespace Tests\Feature\Admin;
 
 use App\Mail\AdminMessageMail;
+use App\Models\Payment;
 use App\Models\User;
 use App\Models\UserAdminNote;
+use App\Services\Extensions\Registries\ActivityFeedRegistry;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class UserAccountActionsTest extends TestCase
@@ -113,5 +116,23 @@ class UserAccountActionsTest extends TestCase
         foreach (['admin.users.verification', 'admin.users.password-reset', 'admin.users.two-factor.reset', 'admin.users.logout-everywhere', 'admin.users.email'] as $name) {
             $this->assertNotSame(200, $this->actingAs($member)->post(route($name, $target))->status());
         }
+    }
+
+    public function test_activity_merges_the_audit_log_payments_and_extensions(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($this->admin)->post(route('admin.users.notes.store', $user), ['body' => 'Watch this one']);
+        Payment::create(['payable_type' => 'Gone\\Order', 'payable_id' => 1, 'user_id' => $user->id, 'gateway' => 'test',
+            'amount' => 1250, 'currency' => 'EUR', 'status' => Payment::STATUS_PAID]);
+        $feed = app(ActivityFeedRegistry::class);
+        $feed->forUser('vote.cast', fn (User $u, int $limit) => [['text' => "Vote by {$u->id}", 'at' => now()->addMinute()]]);
+        $feed->forUser('broken.one', fn () => throw new \RuntimeException('down'));
+
+        $this->get(route('admin.users.show', $user))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('recentActivity.0.description', "Vote by {$user->id}")
+            ->where('recentActivity.0.source', 'Vote')
+            ->where('recentActivity', fn ($rows) => collect($rows)->contains('event', 'user.note_added')
+                && collect($rows)->contains('description', 'Payment #1 (12.50 EUR)'))
+            ->where('sessionsTracked', false));
     }
 }

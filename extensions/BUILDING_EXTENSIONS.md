@@ -770,6 +770,17 @@ $registry->activityFeed()->register(
 );
 ```
 
+To show what **one user** did on the Activity tab of the admin user page, add a
+per-user provider. Payments need none: core lists them from its own ledger.
+
+```php
+if (method_exists($registry->activityFeed(), 'forUser')) { // older cores lack it
+    $registry->activityFeed()->forUser('vote.cast', fn (User $user, int $limit) =>
+        Vote::where('user_id', $user->id)->latest()->limit($limit)->get()
+            ->map(fn ($v) => ['text' => 'Voted', 'url' => null, 'at' => $v->created_at])->all());
+}
+```
+
 ### Onboarding step
 
 Add a slide to the post-registration wizard. The step is a self-contained global

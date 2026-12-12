@@ -2,6 +2,7 @@
 
 namespace App\Services\Extensions\Registries;
 
+use App\Models\User;
 use Closure;
 
 /**
@@ -28,6 +29,9 @@ class ActivityFeedRegistry
 {
     /** @var array<int, array{type: string, resolver: Closure}> */
     private array $items = [];
+
+    /** @var array<int, array{type: string, resolver: Closure}> */
+    private array $userItems = [];
 
     /**
      * @param  string  $type  Feed row type tag
@@ -67,5 +71,48 @@ class ActivityFeedRegistry
     public function all(): array
     {
         return $this->items;
+    }
+
+    /**
+     * What one user did inside the extension, for the Activity tab of the
+     * admin user page (posts, votes, sign-ups...). Rows are
+     * ['text' => string, 'url' => ?string, 'at' => CarbonInterface].
+     *
+     *   $registry->activityFeed()->forUser('vote.cast', fn (User $user, int $limit) =>
+     *       Vote::where('user_id', $user->id)->latest()->limit($limit)->get()
+     *           ->map(fn ($v) => ['text' => 'Voted', 'url' => null, 'at' => $v->created_at])->all());
+     *
+     * Payments need no provider: core lists them from its own ledger.
+     *
+     * @param  Closure(User, int): array<int, array<string, mixed>>  $resolver
+     */
+    public function forUser(string $type, Closure $resolver): void
+    {
+        $this->userItems[] = ['type' => $type, 'resolver' => $resolver];
+    }
+
+    /**
+     * Every extension's rows for one user, type-tagged. A provider that throws
+     * is skipped so one broken extension never blanks the tab.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function collectForUser(User $user, int $perProvider = 10): array
+    {
+        $rows = [];
+        foreach ($this->userItems as $provider) {
+            try {
+                $result = ($provider['resolver'])($user, $perProvider);
+            } catch (\Throwable $e) {
+                report($e);
+
+                continue;
+            }
+            foreach ((is_array($result) ? $result : []) as $row) {
+                $rows[] = ['type' => $provider['type'], ...$row];
+            }
+        }
+
+        return $rows;
     }
 }

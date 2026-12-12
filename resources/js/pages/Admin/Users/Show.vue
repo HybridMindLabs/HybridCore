@@ -31,7 +31,8 @@ const props = defineProps<{
     achievements: { slug: string; earned_at: string | null }[];
     recentComments: { id: number; body: string; article_title: string | null; article_slug: string | null; created_at: string }[];
     recentReviews: { id: number; rating: number; body: string; server_name: string | null; created_at: string }[];
-    recentActivity: { event: string; description: string | null; created_at: string }[];
+    recentActivity: { event: string; description: string | null; source: string; url: string | null; created_at: string | null }[];
+    sessionsTracked: boolean;
     loginHistory: { ip: string; country: string | null; city: string | null; user_agent: string; created_at: string }[];
     notes: { id: number; body: string; author: string; created_at: string }[];
     sessions: { id: string; ip_address: string | null; last_activity: number; device: { browser: string; os: string; mobile: boolean } }[];
@@ -265,8 +266,11 @@ function formatLastActivity(ts: number): string {
                             >
                                 <span class="w-1.5 h-1.5 rounded-full bg-blue-500/70 mt-1.5 shrink-0" />
                                 <div class="min-w-0 flex-1">
-                                    <p class="text-zinc-300 text-sm truncate">{{ entry.description ?? entry.event }}</p>
-                                    <p class="text-zinc-600 text-xs font-mono">{{ entry.event }}</p>
+                                    <a v-if="entry.url" :href="entry.url" class="block text-zinc-300 text-sm truncate hover:text-blue-400">{{ entry.description ?? entry.event }}</a>
+                                    <p v-else class="text-zinc-300 text-sm truncate">{{ entry.description ?? entry.event }}</p>
+                                    <p class="text-zinc-600 text-xs">
+                                        <span class="text-zinc-500">{{ entry.source }}</span> · <span class="font-mono">{{ entry.event }}</span>
+                                    </p>
                                 </div>
                                 <span class="text-zinc-600 text-xs whitespace-nowrap">{{ entry.created_at }}</span>
                             </div>
@@ -350,6 +354,11 @@ function formatLastActivity(ts: number): string {
 
                     <!-- Sessions tab -->
                     <div v-show="activeTab === 'sessions'">
+                        <div v-if="!sessionsTracked" class="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 text-xs leading-relaxed text-amber-300/90">
+                            Sessions aren't stored in the database, so they can't be listed or revoked here.
+                            Set <code class="font-mono text-amber-200">SESSION_DRIVER=database</code> in <code class="font-mono text-amber-200">.env</code>
+                            to track them. Everyone is signed out once when you switch.
+                        </div>
                         <div v-if="sessions.length" class="flex flex-col gap-2">
                             <div
                                 v-for="session in sessions"

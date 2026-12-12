@@ -11,16 +11,19 @@ use App\Models\ActivityLog;
 use App\Models\ContentReport;
 use App\Models\LoginHistory;
 use App\Models\NewsComment;
+use App\Models\Payment;
 use App\Models\Role;
 use App\Models\ServerReview;
 use App\Models\User;
 use App\Models\UserAchievement;
 use App\Models\UserAdminNote;
 use App\Services\ActivityLogService;
+use App\Services\Extensions\Registries\ActivityFeedRegistry;
 use App\Services\Extensions\Registries\HookRegistry;
 use App\Support\Csv;
 use App\Support\Hooks;
 use App\Support\UserAgent;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -153,14 +156,8 @@ class UserController extends Controller
                     'server_name' => $r->server?->name,
                     'created_at' => $r->created_at?->diffForHumans(),
                 ]),
-            'recentActivity' => ActivityLog::where('causer_type', User::class)
-                ->where('causer_id', $user->id)
-                ->latest()->limit(10)->get()
-                ->map(fn (ActivityLog $log) => [
-                    'event' => $log->event,
-                    'description' => $log->description,
-                    'created_at' => $log->created_at?->diffForHumans(),
-                ]),
+            'recentActivity' => $this->activityTimeline($user),
+            'sessionsTracked' => config('session.driver') === 'database',
             'loginHistory' => $user->loginHistories()->latest()->limit(10)->get()
                 ->map(fn (LoginHistory $login) => [
                     'ip' => $login->ip_address,
@@ -224,6 +221,63 @@ class UserController extends Controller
         $this->activity->log('user.unlocked', "Lifted the login lockout on {$user->email}", $user);
 
         return back()->with('success', 'Account unlocked.');
+    }
+
+    /**
+     * What the user did and what was done to their account, newest first:
+     * the audit log (as actor or as subject) merged with payments and whatever
+     * enabled extensions report for them (orders, posts, sign-ups...).
+     *
+     * @return array<int, array{event: string, description: ?string, source: string, url: ?string, created_at: ?string}>
+     */
+    private function activityTimeline(User $user): array
+    {
+        $logs = ActivityLog::with('causer')
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('causer_type', User::class)->where('causer_id', $user->id))
+                ->orWhere(fn ($q) => $q->where('subject_type', User::class)->where('subject_id', $user->id)))
+            ->latest()->limit(25)->get()
+            ->map(function (ActivityLog $log) use ($user) {
+                $byOther = $log->causer_id !== null && ! ($log->causer_type === User::class && (int) $log->causer_id === $user->id);
+
+                return [
+                    'event' => $log->event,
+                    'description' => $log->description,
+                    'source' => $byOther ? 'By '.($log->causer?->getAttribute('username') ?? 'admin') : 'Account',
+                    'url' => null,
+                    'at' => $log->created_at,
+                ];
+            });
+
+        $extensions = collect(app(ActivityFeedRegistry::class)->collectForUser($user, 10))
+            ->filter(fn (array $row) => ($row['at'] ?? null) instanceof CarbonInterface && is_string($row['text'] ?? null))
+            ->map(fn (array $row) => [
+                'event' => (string) $row['type'],
+                'description' => $row['text'],
+                'source' => str((string) $row['type'])->before('.')->headline()->toString(),
+                'url' => is_string($row['url'] ?? null) ? $row['url'] : null,
+                'at' => $row['at'],
+            ]);
+
+        // Covers the shop, donations and subscriptions: they all pay through the
+        // core ledger. A payable whose extension is off cannot be loaded.
+        $payments = request()->user()?->can('payments.view')
+            ? Payment::where('user_id', $user->id)->latest()->limit(10)->get()
+                ->map(fn (Payment $payment) => [
+                    'event' => 'payment.'.$payment->status,
+                    'description' => rescue(fn () => $payment->description(), "Payment #{$payment->id}", report: false)
+                        .' ('.number_format($payment->amount / 100, 2).' '.$payment->currency.')',
+                    'source' => 'Payments',
+                    'url' => null,
+                    'at' => $payment->created_at,
+                ])
+            : collect();
+
+        return $logs->concat($extensions)->concat($payments)
+            ->sortByDesc(fn (array $r) => $r['at']?->getTimestamp() ?? 0)
+            ->take(30)
+            ->map(fn (array $r) => [...collect($r)->except('at')->all(), 'created_at' => $r['at']?->diffForHumans()])
+            ->values()->all();
     }
 
     /** Ends one of this user's active sessions — e.g. a compromised account still logged in elsewhere. */
