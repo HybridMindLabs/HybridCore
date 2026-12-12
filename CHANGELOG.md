@@ -7,6 +7,18 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.14.0] — 2026-12-12
+
+### Added
+
+- show payments and extension activity on the user page
+
+### Fixed
+
+- record last seen
+
+---
+
 ## [0.13.0] — 2026-12-11
 
 ### Added
