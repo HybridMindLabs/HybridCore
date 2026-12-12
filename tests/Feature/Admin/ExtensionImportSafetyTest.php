@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Extension;
 use App\Models\User;
 use App\Providers\ExtensionServiceProvider;
+use App\Services\Extensions\ExtensionBootCheck;
 use App\Services\Extensions\ExtensionManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -130,6 +131,23 @@ class ExtensionImportSafetyTest extends TestCase
         $this->assertSame('1.0.0', trim((string) file_get_contents(base_path('extensions/'.$this->id.'/VERSION.txt'))));
         $this->assertSame('1.0.0', $extension->fresh()->version);
         $this->assertSame([], glob(storage_path('app/extension-swap/*')));
+    }
+
+    public function test_an_update_that_does_not_boot_restores_the_previous_version(): void
+    {
+        $extension = $this->manager()->importZip($this->archive('1.0.0'));
+        $this->manager()->enable($extension);
+        $this->mock(ExtensionBootCheck::class)->shouldReceive('failure')->once()->andReturn('ParseError: syntax error');
+
+        try {
+            $this->manager()->importZip($this->archive('2.0.0'));
+            $this->fail('The broken update should have thrown.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('ParseError', $e->getMessage());
+        }
+
+        $this->assertSame('1.0.0', trim((string) file_get_contents(base_path('extensions/'.$this->id.'/VERSION.txt'))));
+        $this->assertSame('1.0.0', $extension->fresh()->version);
     }
 
     public function test_a_successful_update_replaces_the_files(): void

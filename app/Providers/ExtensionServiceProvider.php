@@ -222,7 +222,8 @@ class ExtensionServiceProvider extends ServiceProvider
         $stillEnabled = $enabled->pluck('path')->all();
         $bootErrors = array_intersect_key($bootErrors, array_flip($stillEnabled));
 
-        if (array_keys($bootErrors) !== array_keys($before)) {
+        // Compared by message: "at" differs on every request while it stays broken.
+        if (array_map(fn (array $e) => $e['message'], $bootErrors) !== array_map(fn (array $e) => $e['message'], $before)) {
             Cache::forever(self::BOOT_ERRORS_KEY, $bootErrors);
         }
 

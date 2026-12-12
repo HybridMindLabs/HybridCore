@@ -36,6 +36,7 @@ class ExtensionManager
         private readonly HookRegistry $hooks,
         private readonly ExtensionArchive $archive,
         private readonly ExtensionSetup $setup,
+        private readonly ExtensionBootCheck $bootCheck,
     ) {}
 
     /**
@@ -335,6 +336,10 @@ class ExtensionManager
 
             if ($existing->enabled) {
                 $this->setUp($existing);
+
+                if (($failure = $this->bootCheck->failure($existing)) !== null) {
+                    throw new RuntimeException("the new version does not start ({$failure})");
+                }
             }
         } catch (Throwable $e) {
             File::deleteDirectory($targetPath);
