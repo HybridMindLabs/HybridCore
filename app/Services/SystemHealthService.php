@@ -2,19 +2,29 @@
 
 namespace App\Services;
 
+use App\Services\Diagnostics\LogReader;
+use App\Services\Installer\InstallationStateService;
+use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Number;
 use Throwable;
 
 class SystemHealthService
 {
     private const REQUIRED_EXTENSIONS = ['pdo_mysql', 'mbstring', 'openssl', 'tokenizer', 'xml', 'ctype', 'curl', 'json'];
 
+    public function __construct(
+        private readonly SettingsService $settings,
+        private readonly LogReader $logs,
+    ) {}
+
     /**
      * Run all diagnostic checks and return status items.
      *
-     * @return array<int, array{label: string, category: string, status: string, detail: string}>
+     * @return array<int, array{label: string, category: string, status: string, detail: string, fix?: string, href?: string}>
      */
     public function runChecks(): array
     {
@@ -52,9 +62,10 @@ class SystemHealthService
 
         // ── Storage & Data ─────────────────────────────────────
         try {
-            DB::connection()->getPdo();
+            $started = hrtime(true);
+            DB::select('select 1');
             $dbOk = true;
-            $dbDetail = DB::connection()->getDatabaseName();
+            $dbDetail = DB::connection()->getDatabaseName().', answers in '.round((hrtime(true) - $started) / 1e6, 1).' ms';
         } catch (Throwable) {
             $dbOk = false;
             $dbDetail = 'Connection failed';
@@ -92,6 +103,10 @@ class SystemHealthService
             'status' => $cacheOk ? 'ok' : 'fail',
             'detail' => (string) config('cache.default'),
         ];
+
+        $checks[] = [...$this->diskCheck(), 'category' => 'Storage & Data'];
+        $checks[] = [...$this->migrationCheck(), 'category' => 'Storage & Data'];
+        $checks[] = [...$this->backupCheck(), 'category' => 'Storage & Data'];
 
         // ── Background Services ────────────────────────────────
         $checks[] = [
@@ -135,21 +150,37 @@ class SystemHealthService
             'category' => 'Background Services',
         ];
 
+        $checks[] = [...$this->failedJobsCheck(), 'category' => 'Background Services'];
+
+        if ($queueDriver !== 'sync') {
+            $checks[] = [...$this->queueBacklogCheck(), 'category' => 'Background Services'];
+        }
+
         $checks[] = [...$this->reverbCheck(), 'category' => 'Background Services'];
 
+        $mailSends = ! in_array(config('mail.default'), [null, '', 'log', 'array'], true);
         $checks[] = [
             'label' => 'Mail Configuration',
             'category' => 'Background Services',
-            'status' => config('mail.default') && config('mail.from.address') ? 'ok' : 'warn',
-            'detail' => (string) config('mail.default'),
+            'status' => $mailSends && config('mail.from.address') ? 'ok' : 'warn',
+            'detail' => match (true) {
+                ! $mailSends => (string) (config('mail.default') ?: 'Not set').': emails are not delivered',
+                ! config('mail.from.address') => 'No sender address',
+                default => (string) config('mail.default'),
+            },
+            'fix' => 'Enter your SMTP details and a sender address in Settings, then send a test email.',
+            'href' => route('admin.settings.index'),
         ];
 
         // ── Environment & Security ─────────────────────────────
+        // The same answer the installer itself acts on.
+        $installed = app(InstallationStateService::class)->isInstalled();
         $checks[] = [
             'label' => 'Installation Lock',
             'category' => 'Environment & Security',
-            'status' => file_exists(storage_path('installed.lock')) ? 'ok' : 'fail',
-            'detail' => file_exists(storage_path('installed.lock')) ? 'Locked' : 'Missing — installer is open!',
+            'status' => $installed ? 'ok' : 'fail',
+            'detail' => $installed ? 'Locked' : 'Missing — installer is open!',
+            'fix' => 'Create an empty file named storage/installed.lock on the server. Until then anyone can run the setup again.',
         ];
 
         $checks[] = [
@@ -157,6 +188,7 @@ class SystemHealthService
             'category' => 'Environment & Security',
             'status' => app()->environment('production') ? 'ok' : 'warn',
             'detail' => app()->environment(),
+            'fix' => 'On a live site set APP_ENV=production in .env, then clear the config cache.',
         ];
 
         $checks[] = [
@@ -164,13 +196,139 @@ class SystemHealthService
             'category' => 'Environment & Security',
             'status' => config('app.debug') ? 'warn' : 'ok',
             'detail' => config('app.debug') ? 'Enabled — disable in production!' : 'Disabled',
+            'fix' => 'Set APP_DEBUG=false in .env, then clear the config cache.',
         ];
+
+        $https = str_starts_with((string) config('app.url'), 'https://');
+        $checks[] = [
+            'label' => 'Site Address',
+            'category' => 'Environment & Security',
+            'status' => $https || ! app()->environment('production') ? 'ok' : 'warn',
+            'detail' => (string) config('app.url'),
+            'fix' => 'Set APP_URL in .env to the https:// address of the site. Links in emails are built from it.',
+        ];
+
+        $checks[] = [...$this->errorsCheck(), 'category' => 'Environment & Security'];
 
         return $checks;
     }
 
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function diskCheck(): array
+    {
+        $free = @disk_free_space(storage_path());
+        $total = @disk_total_space(storage_path());
+
+        if ($free === false || $total === false) {
+            return ['label' => 'Disk Space', 'status' => 'ok', 'detail' => 'Not reported by this server'];
+        }
+
+        return [
+            'label' => 'Disk Space',
+            'status' => match (true) {
+                $free < 500 * 1024 ** 2 => 'fail',
+                $free < 2 * 1024 ** 3 => 'warn',
+                default => 'ok',
+            },
+            'detail' => Number::fileSize($free, 1).' free of '.Number::fileSize($total, 1),
+            'fix' => 'Delete old backups and clear large log files. A full disk stops uploads, backups and updates.',
+            'href' => route('admin.backup.index'),
+        ];
+    }
+
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function migrationCheck(): array
+    {
+        try {
+            /** @var Migrator $migrator */
+            $migrator = app('migrator');
+            $pending = count(array_diff(
+                array_keys($migrator->getMigrationFiles(database_path('migrations'))),
+                $migrator->getRepository()->getRan(),
+            ));
+        } catch (Throwable) {
+            return ['label' => 'Database Updates', 'status' => 'fail', 'detail' => 'Could not be read'];
+        }
+
+        return [
+            'label' => 'Database Updates',
+            'status' => $pending === 0 ? 'ok' : 'fail',
+            'detail' => $pending === 0 ? 'All applied' : $pending.' not applied',
+            'fix' => 'Run "php artisan migrate --force" on the server.',
+        ];
+    }
+
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function backupCheck(): array
+    {
+        $files = glob(storage_path('app/backups/*.sql')) ?: [];
+        $newest = $files === [] ? null : Carbon::createFromTimestamp(max(array_map('filemtime', $files)), config('app.timezone'));
+        $days = ['daily' => 1, 'weekly' => 7, 'monthly' => 28][$this->settings->get('backup_schedule', 'off')] ?? null;
+
+        $check = [
+            'label' => 'Last Backup',
+            'detail' => $newest === null ? 'None yet' : $newest->locale('en')->diffForHumans(),
+            'href' => route('admin.backup.index'),
+        ];
+
+        if ($days === null) {
+            return [...$check, 'status' => 'warn', 'detail' => $check['detail'].', no schedule', 'fix' => 'Turn on scheduled backups.'];
+        }
+
+        // One extra day, so a backup that is merely due is not reported.
+        $late = $newest === null || $newest->lt(now()->subDays($days + 1));
+
+        return [...$check, 'status' => $late ? 'warn' : 'ok', 'fix' => 'The schedule is on but no recent backup exists. Create one now and check that the scheduler runs.'];
+    }
+
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function failedJobsCheck(): array
+    {
+        $failed = rescue(fn () => DB::table('failed_jobs')->where('failed_at', '>=', now()->subDay())->count(), 0, report: false);
+
+        return [
+            'label' => 'Failed Jobs',
+            'status' => $failed === 0 ? 'ok' : 'warn',
+            'detail' => $failed === 0 ? 'None in the last 24 hours' : $failed.' in the last 24 hours',
+            'fix' => 'Open Horizon to see why they failed and run them again.',
+            'href' => '/horizon/failed',
+        ];
+    }
+
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function queueBacklogCheck(): array
+    {
+        try {
+            $waiting = Queue::size();
+        } catch (Throwable) {
+            return ['label' => 'Waiting Jobs', 'status' => 'fail', 'detail' => 'The queue cannot be reached', 'fix' => 'Check that the queue service, for example Redis, is running.'];
+        }
+
+        return [
+            'label' => 'Waiting Jobs',
+            'status' => $waiting > 500 ? 'warn' : 'ok',
+            'detail' => number_format($waiting),
+            'fix' => 'Jobs arrive faster than they are processed. Check the queue worker and its number of processes.',
+            'href' => '/horizon',
+        ];
+    }
+
+    /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
+    private function errorsCheck(): array
+    {
+        $errors = $this->logs->errorsSince(now()->subDay());
+
+        return [
+            'label' => 'Application Errors',
+            'status' => $errors === 0 ? 'ok' : 'warn',
+            'detail' => $errors === 0 ? 'None in the last 24 hours' : number_format($errors).' in the last 24 hours',
+            'fix' => 'Open System Logs to see what failed and where.',
+            'href' => route('admin.system-logs.index', ['level' => 'error']),
+        ];
+    }
+
     /**
-     * @return array{label: string, status: string, detail: string}
+     * @return array{label: string, status: string, detail: string, fix?: string}
      */
     private function heartbeatCheck(string $label, string $cacheKey, int $staleAfterMinutes, string $missingDetail): array
     {
@@ -191,6 +349,7 @@ class SystemHealthService
             'detail' => $age <= $staleAfterMinutes
                 ? 'Last heartbeat '.$ago
                 : 'Stale — last heartbeat '.$ago.' (expected every minute)',
+            'fix' => 'Restart the service on the server. "php artisan hybridcore:systemd" shows how to set it up.',
         ];
     }
 

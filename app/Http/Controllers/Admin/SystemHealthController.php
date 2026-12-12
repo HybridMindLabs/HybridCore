@@ -24,11 +24,6 @@ class SystemHealthController extends Controller
         return Inertia::render('Admin/System/Health', [
             'checks' => $this->health->runChecks(),
             'checkedAt' => now()->toIso8601String(),
-            'info' => [
-                'php' => PHP_VERSION,
-                'laravel' => app()->version(),
-                'environment' => app()->environment(),
-            ],
             'maintenance' => [
                 'enabled' => $this->settings->get('maintenance_mode', '0') === '1',
                 'message' => (string) ($this->settings->get('maintenance_message') ?: ''),
