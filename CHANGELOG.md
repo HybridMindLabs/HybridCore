@@ -7,6 +7,16 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.16.0] — 2026-12-12
+
+### Added
+
+- put problems first with how to fix them
+- show log entries instead of raw lines
+- redesigned, translated error pages
+
+---
+
 ## [0.15.1] — 2026-12-12
 
 ### Fixed
