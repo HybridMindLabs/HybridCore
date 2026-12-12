@@ -180,14 +180,17 @@ class SystemHealthService
             return ['label' => $label, 'status' => 'warn', 'detail' => $missingDetail];
         }
 
-        $age = now()->diffInMinutes(Carbon::parse($lastRun));
+        // Measured from the heartbeat to now: the other way round is negative,
+        // which would never count as stale.
+        $age = Carbon::parse($lastRun)->diffInMinutes(now());
+        $ago = $age < 1 ? 'less than a minute ago' : ((int) $age).' min ago';
 
         return [
             'label' => $label,
             'status' => $age <= $staleAfterMinutes ? 'ok' : 'fail',
             'detail' => $age <= $staleAfterMinutes
-                ? 'Last heartbeat '.$age.' min ago'
-                : 'Stale — last heartbeat '.$age.' min ago (expected every minute)',
+                ? 'Last heartbeat '.$ago
+                : 'Stale — last heartbeat '.$ago.' (expected every minute)',
         ];
     }
 
