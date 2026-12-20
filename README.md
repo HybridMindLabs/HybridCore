@@ -1,148 +1,159 @@
+<div align="center">
+
+<img src="public/icon-192.png" alt="HybridCore" width="88" height="88" />
+
 # HybridCore
 
-> A modular, self-hosted platform for gaming communities, server owners and multiplayer projects.
+**The self-hosted CMS and community platform built for gaming networks, server owners, and multiplayer projects.**
 
-Feature-complete core with a full extension SDK, payments and a public API. Production-ready for self-hosting.
-See [CHANGELOG.md](CHANGELOG.md) for the current version and release history.
+Run your servers, player accounts, store payments, news, real-time chat, and in-game rewards from one fast admin panel, on your own infrastructure.
 
----
+<p>
+  <a href="https://github.com/HybridMindLabs/HybridCore/actions/workflows/ci.yml"><img src="https://github.com/HybridMindLabs/HybridCore/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/HybridMindLabs/HybridCore/actions/workflows/security-audit.yml"><img src="https://github.com/HybridMindLabs/HybridCore/actions/workflows/security-audit.yml/badge.svg" alt="Security Audit" /></a>
+  <a href="https://github.com/HybridMindLabs/HybridCore/releases"><img src="https://img.shields.io/github/v/release/HybridMindLabs/HybridCore?label=release&color=0ea5e9" alt="Latest Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0-334155" alt="License" /></a>
+</p>
 
-## What is HybridCore?
+<p>
+  <img src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white" alt="PHP 8.3+" />
+  <img src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white" alt="Laravel 13" />
+  <img src="https://img.shields.io/badge/Vue-3%20%2B%20TypeScript-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue 3 + TypeScript" />
+  <img src="https://img.shields.io/badge/Inertia.js-3-9553E9" alt="Inertia.js 3" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/PHPStan-Level%206-2563EB" alt="PHPStan Level 6" />
+</p>
 
-HybridCore is a professional self-hosted platform for gaming communities —
-think *WHMCS for game servers*. Server owners and network operators run their
-entire online presence from one admin panel: servers, users, news, community,
-real-time features and more, without touching source code.
+<p>
+  <a href="#why-hybridcore">Why HybridCore</a> ·
+  <a href="#whats-inside">What's Inside</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#extensions--themes">Extensions &amp; Themes</a> ·
+  <a href="#documentation">Docs</a>
+</p>
 
-Everything game-specific (store, voting, ban lists, forums…) is built as an
-**extension** on top of a lean, stable core — so the platform grows without
-bloating the foundation.
+<br />
 
----
+<img src="public/images/hero/hybridcore-server.webp" alt="HybridCore gaming community platform" width="840" />
 
-## Who is it for?
-
-- Counter-Strike 1.6 / CS2 server owners
-- Minecraft, Rust and FiveM network operators
-- Any multiplayer community that wants one home for its players
-- Developers building and selling gaming extensions
-- Designers building and selling themes
-
----
-
-## Features
-
-**Identity & accounts**
-- Registration, login, password reset, email verification, 2FA (TOTP + WebAuthn/passkeys)
-- Account lockout after repeated failed logins, with email alerts on new-device sign-ins
-- Mandatory-2FA policy for the admin panel — configurable per-admin grace period, not a hard cutover
-- OAuth sign-in (Discord, Steam, Google) with encrypted credential storage
-- Roles & permissions with a visual editor, multi-role assignment and wildcards
-- Full account area: profile, avatar/banner, privacy, sessions (list & revoke), connected accounts, GDPR export & deletion
-- Post-registration onboarding wizard
-
-**Community**
-- Public profiles, members directory, following & activity feeds
-- Private messaging with typing indicators and real-time delivery
-- Achievements/badges, blocking, online presence
-- News CMS with categories, tags, comments, @mentions and scheduled publishing
-- Content reports + a unified admin moderation center, with a restore-capable trash
-
-**Servers**
-- Live server browser with real query drivers (A2S for CS1.6/CS2/Rust, Minecraft SLP, FiveM)
-- Player counts, maps, uptime history (7/30 days), reviews & ratings
-- Hidden servers (e.g. backends behind BungeeCord/Velocity) that stay manageable but never appear publicly,
-  plus a display address for servers reached through a proxy or domain
-- **Game-server bridge** — a secure, token-authenticated command queue so an
-  in-game plugin can deliver rewards, purchases and bans
-
-**Payments**
-- Stripe, PayPal, crypto and Revolut gateways behind one driver interface
-- Payment ledger with refunds, automatic invoices, subscriptions and signed gateway webhooks
-- CSV export of payments and invoices for any date range
-- **Finance report** — net revenue, refunds, orders, paying members and MRR for any period, with the
-  change against the previous period, best sellers, payment methods and top paying members
-
-**Public API**
-- REST API under `/api/v1`: servers, live player lists, site stats, news, member profiles, notifications
-- Admin-issued service tokens with scoped abilities — e.g. `users:lookup` lets a Discord bot
-  find the member linked to a Discord ID
-
-**Admin panel**
-- Dashboard with growth stats, revenue (today, month, chosen period), analytics and activity
-- Search across users, servers, news, payments and admin pages (`Ctrl K`), with type filters
-- Users (360° detail view, admin notes, impersonation), IP bans, CSV export
-- Sortable lists, adjustable page sizes and saved filter views
-- **Sudo mode** — destructive actions (deleting users, refunds, tokens, backups, updates) ask for
-  the password again, once every 15 minutes
-- Full audit trail: who changed what, with old → new values and stored secrets redacted
-- Per-admin alerts (server offline, contact message, content report, failed payment) in the panel or by email,
-  sent to every staff member whose role can act on them
-- API tokens for external integrations — scoped abilities, per-token rate limiting, one-click rotation
-- Outbound webhooks — any core or extension event (including `server.offline` / `server.online`),
-  signed deliveries, delivery history, test-send, Discord-formatted embeds
-- **Page builder** — compose pages from blocks (hero, text, columns, live servers, latest news, FAQ,
-  call to action, image, gallery, YouTube, divider) with live preview, scheduled publishing and
-  a 30-version history; extensions add their own blocks
-- **Media library** — one place for every image: bulk upload (resized to WebP, animations kept),
-  folders, alt text, multi-select delete, and a "used on" lookup across pages, news, rules, settings
-  and extensions that guards against deleting images still in use
-- Settings, legal pages, menus, SEO + auto sitemap, email templates, maintenance mode
-- Extensions & themes management, system health, scheduled backups
-- **Self-update** from the panel or CLI — a report before you start (new version, database
-  migrations, PHP and extension requirements), a live progress bar, a database backup before
-  migrating, a health check of the new version and automatic rollback if anything fails;
-  one-click rollback of the last update, full logs and staff/webhook alerts for every run
-
-**Platform**
-- **Extension SDK v2** — routes (web/admin/api), migrations, config, views, commands,
-  assets, seeders, scheduled tasks, hooks, value filters, page slots, dependencies and versioning
-- Real-time via Laravel Reverb (websockets), queues via Horizon (Redis)
-- Global search (Laravel Scout), monitoring (Laravel Pulse), feature flags (Pennant)
-- Live form validation (Precognition), full i18n (English + Bulgarian), PWA, security headers + CSP
+</div>
 
 ---
+
+## Why HybridCore?
+
+Running a multiplayer community usually means stitching together five separate tools: a generic CMS, a third-party server list, an external store with a monthly cut, a forum, and brittle glue scripts that break whenever a game or framework updates.
+
+HybridCore puts the entire operation on one self-hosted stack:
+
+| Problem with cobbled stacks | How HybridCore handles it |
+|---|---|
+| Generic CMS with bolted-on gaming plugins | Built for game servers from day one: native A2S, Minecraft SLP, and FiveM query drivers, uptime history, reviews, and hidden backend nodes behind proxies. |
+| Fragile RCON scripts for VIPs and rewards | Built-in HTTPS Game-Server Bridge with SHA-256 hashed tokens, retry queue, delivery logs, and event ingestion for AMXX, SourceMod, or any HTTP plugin. |
+| SaaS store fees and vendor lock-in | Self-hosted payment ledger supporting Stripe, PayPal, Revolut, and Crypto behind one driver interface, with automatic PDF invoices, refunds, and finance reports. |
+| Bloated core full of features you never use | Lean core plus Extension SDK v2. Stores, forums, ban lists, voting, stats, and tournaments install as modular extensions with isolated migrations. |
+| Risky manual server updates | One-click panel or CLI self-updater with pre-flight checks, automatic `mysqldump` backup before migrating, health verification, and automatic rollback on failure. |
+| Restrictive ecosystems for creators | Extension and theme authors keep full ownership and may sell or license their packages commercially under an explicit license exception. |
+
+### Built for
+
+- Counter-Strike 1.6 and CS2 server networks
+- Minecraft, Rust, and FiveM communities
+- Multi-game clans and esports projects that want one unified hub
+- PHP and Vue developers building and selling commercial gaming extensions or themes
+
+## What's Inside
+
+### Game Servers & In-Game Bridge
+
+- Live server browser powered by native query drivers (`SourceDriver` A2S for CS 1.6, CS2, Rust, and GoldSource/Source games; `MinecraftDriver` SLP; `FiveMDriver`).
+- Real-time player counts, current map display, 7- and 30-day uptime history, player reviews, and star ratings.
+- Hidden server support for backend nodes behind BungeeCord or Velocity, plus custom display addresses for proxy/domain setups.
+- Token-authenticated **Game-Server Bridge** (`/api/bridge/*`) with command queuing, automatic redelivery (up to 5 attempts), pending cancellation, and telemetry ingestion (`player.kill`, connects, chat) dispatched straight to extensions. See [BRIDGE.md](BRIDGE.md).
+
+### Payments & Financial Reporting
+
+- Four payment drivers out of the box: **Stripe**, **PayPal**, **Revolut**, and **Crypto**, all sharing one driver contract and signed webhook handler.
+- Complete payment ledger with refunds, recurring subscriptions, automatic PDF invoices, and date-range CSV exports.
+- Built-in **Finance Report** tracking net revenue, refunds, order counts, paying members, MRR, period-over-period deltas, top sellers, payment method breakdown, and top supporters.
+
+### Identity, Security & Moderation
+
+- Full authentication suite: registration, email verification, password reset, TOTP 2FA, WebAuthn/Passkeys, brute-force lockout, and new-device login email alerts.
+- Configurable mandatory-2FA policy for staff with a per-admin grace period.
+- OAuth sign-in for **Discord**, **Steam**, and **Google** with encrypted credential storage in the database.
+- Visual Role & Permission editor with multi-role assignment and wildcard permissions.
+- Player account area: profile, avatar/banner upload, privacy modes, active session management with revocation, connected accounts, post-registration onboarding wizard, and GDPR data export/deletion.
+- **Sudo mode** requiring password re-confirmation every 15 minutes before destructive admin actions (deleting users, issuing refunds, managing tokens, restoring backups, running updates).
+- Full audit log recording who changed what (old to new values) with secrets redacted automatically.
+
+### Community, CMS & Media
+
+- Public player profiles, searchable member directory, following, activity feeds, blocking, online presence, and earned achievements/badges.
+- Real-time private messaging with live delivery and typing indicators over Laravel Reverb WebSockets.
+- News CMS with categories, tags, comments, `@mentions`, scheduled publishing, content reporting, unified moderation queue, and restore-capable trash.
+- **Visual Page Builder** with reusable blocks (hero, rich text, columns, live servers, latest news, FAQ, call to action, image, gallery, YouTube, divider), live preview, scheduled publishing, 30-version revision history, and custom blocks registered by extensions.
+- **Media Library** with bulk WebP upload (preserving animations), folders, alt text, multi-select cleanup, and a usage lookup across pages, news, rules, settings, and extensions that prevents deleting images still in use.
+
+### Admin Panel & Operations
+
+- Unified dashboard with growth metrics, revenue summaries, analytics, and live activity.
+- Instant global command search (`Ctrl+K`) across users, servers, news, payments, and admin pages with type filters.
+- 360-degree user view (roles, notes, payments, extension activity, impersonation), IP bans, sortable tables, saved filter views, and CSV exports.
+- Per-admin staff alerts (server offline, contact message, content report, failed payment) delivered in-panel or by email to every staff member whose role can act on them.
+- Scoped **Public REST API** (`/api/v1`) for Discord bots and external tools (servers, live players, stats, news, profiles, notifications, `users:lookup`) with per-token abilities, rate limits, and one-click rotation.
+- Outbound **Webhooks** for any core or extension event (including `server.offline` and `server.online`) with HMAC signatures, delivery logs, test sends, and Discord-formatted embeds.
+- Built-in system health screen (scheduler, Horizon workers, Reverb status), scheduled database backups, SEO/sitemap automation, email templates, maintenance mode, and full English + Bulgarian i18n.
+- **Safe self-updates** from Admin or CLI with a pre-flight compatibility report, live progress bar, pre-migration database backup, post-update health check, optional GPG commit signature verification, and automatic rollback.
+
+## Architecture
+
+HybridCore keeps core logic lean and pushes game-specific features into extensions through well-defined registries, hooks, filters, and UI slots.
+
+```mermaid
+flowchart TB
+    Players["Players & Visitors (Vue 3 + Inertia SSR)"] --> Core
+    Admins["Staff Admin Panel (Ctrl+K, Page Builder, Sudo Mode)"] --> Core
+    Bots["Discord Bots & Integrations (/api/v1 Scoped Tokens)"] --> Core
+    GameServers["Game Servers (CS2 / CS1.6 / MC / Rust / FiveM)"] <-->|"A2S / SLP / FiveM Query + HTTPS Bridge"| Core
+
+    subgraph Core["HybridCore (Laravel 13 + PHP 8.3+)"]
+        direction LR
+        App["Core Services\nAuth, Payments, CMS, Media, Audit"]
+        SDK["Extension SDK v2\nHooks, Filters, Slots, Registries"]
+        App <--> SDK
+    end
+
+    SDK <--> Ext["Extensions & Themes\nShop, Bans, Vote, Forum, Stats, Custom"]
+    Core <--> DB[("MySQL / MariaDB")]
+    Core <--> Redis[("Redis\nCache, Sessions, Horizon Queues")]
+    Core <--> Reverb["Laravel Reverb\nWebSockets (DMs, Presence, Alerts)"]
+    Core <--> Gateways["Payment Gateways\nStripe, PayPal, Revolut, Crypto"]
+```
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Backend | PHP 8.3+, Laravel 13 |
-| Frontend | Vue 3, Inertia.js, TypeScript |
-| Styling | TailwindCSS 4 |
-| Icons | `@lucide/vue` |
-| Database | MySQL / MariaDB |
-| Cache / Queue / Search | Redis + Horizon, Scout |
-| Real-time | Laravel Reverb |
-| Monitoring | Laravel Pulse |
-| Build tool | Vite |
+| Backend | PHP 8.3+ / 8.4, Laravel 13 |
+| Frontend | Vue 3, Inertia.js 3 (with SSR support), TypeScript 6 |
+| Styling & Icons | Tailwind CSS 4, `@lucide/vue` |
+| Database | MySQL 8.0+ / MariaDB 10.6+ |
+| Cache, Queues & Search | Redis 6+, Laravel Horizon, Laravel Scout |
+| Real-time | Laravel Reverb (WebSockets) |
+| Monitoring & Flags | Laravel Pulse, Laravel Pennant |
+| Build & Testing | Vite 8, PHPUnit 12 / ParaTest (1,087 tests), Playwright, PHPStan Level 6, Laravel Pint, ESLint |
 
----
-
-## Documentation
-
-- **[DEPLOYMENT.md](DEPLOYMENT.md)** — full production self-hosting guide (requirements, nginx, Redis, Supervisor, installer, upgrades)
-- **[extensions/BUILDING_EXTENSIONS.md](extensions/BUILDING_EXTENSIONS.md)** — the Extension SDK: manifest, lifecycle, hooks, filters, slots
-- **[BRIDGE.md](BRIDGE.md)** — the game-server bridge protocol: auth, endpoints, command/event delivery semantics
-- **[CHANGELOG.md](CHANGELOG.md)** — release history
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** — branch workflow, commit style, code standards
-- **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** — community standards
-- **[SECURITY.md](SECURITY.md)** — vulnerability reporting
-
----
-
-## Local Development
+## Quick Start
 
 ### Prerequisites
 
-- PHP 8.3+ with the required extensions (see [DEPLOYMENT.md](DEPLOYMENT.md#1-server-requirements))
+- PHP 8.3+ with required extensions (see [DEPLOYMENT.md](DEPLOYMENT.md#1-server-requirements))
 - Composer 2.x and Node.js 20.19+
-- MySQL/MariaDB and Redis
+- MySQL 8.0+ / MariaDB 10.6+ and Redis 6+
 
-Use whatever local environment you prefer (Laravel Herd/Valet, Sail, a plain
-LEMP stack, etc.).
-
-### First-time setup
+### Local installation
 
 ```bash
 git clone https://github.com/HybridMindLabs/HybridCore.git hybridcore
@@ -157,84 +168,80 @@ php artisan key:generate
 npm run build
 ```
 
-Point your web server at the `public/` directory (or run `php artisan serve`),
-then open the site — you'll be redirected to `/install` on first launch.
+Point your web server at `public/` (or run `php artisan serve`) and visit the site. On first launch, HybridCore redirects automatically to the 6-step web installer at `/install`:
 
-### Daily development
+1. **Welcome:** platform overview
+2. **Requirements:** PHP version, extensions, and directory permissions check
+3. **Database:** live connection verification before saving
+4. **Admin Account:** create the initial super-admin
+5. **Site Settings:** site name, URL, default locale, and timezone
+6. **Finish:** runs migrations, seeds defaults, and locks installation
+
+Installation state is tracked by three independent markers (`storage/installed.lock`, `APP_INSTALLED=true`, and the `installed_at` database setting), so a temporary database outage or missing file cannot accidentally reopen the installer. Inspect anytime with `php artisan hybridcore:install-status`.
+
+### Daily development commands
 
 ```bash
-npm run dev            # Vite dev server (hot reload)
-php artisan serve      # or your local web server
+npm run dev                     # Vite dev server with hot reload
+php artisan serve               # Local HTTP server
+php artisan horizon             # Redis queue workers
+php artisan test --parallel     # Run the full PHP test suite
+./vendor/bin/pint               # Code formatting (Laravel Pint)
+./vendor/bin/phpstan analyse    # Static analysis (PHPStan Level 6)
+npm run lint                    # ESLint check
+npm run type-check              # Vue / TypeScript type check
+npm run build                   # Production client + SSR build
 ```
-
-### Useful commands
-
-```bash
-php artisan test               # PHP feature + unit tests
-./vendor/bin/pint              # PHP lint (Laravel Pint)
-./vendor/bin/phpstan analyse   # Static analysis (Larastan)
-npm run type-check             # TypeScript type check
-npm run build                  # Production asset build
-php artisan optimize:clear     # Clear all caches
-php artisan horizon            # Queue workers (Redis)
-php artisan tinker             # REPL
-```
-
----
-
-## The Installer
-
-On first launch HybridCore redirects all traffic to the wizard at `/install`:
-
-1. **Welcome** — overview
-2. **Requirements** — PHP version, extensions, file permissions
-3. **Database** — connection details (tested before saving)
-4. **Admin Account** — the first super-admin
-5. **Site Settings** — application name, URL, locale, timezone
-6. **Finish** — runs migrations, seeds defaults, writes the install lock
-
-Installation state is detected from three independent markers
-(`storage/installed.lock`, `APP_INSTALLED=true`, and the `installed_at` settings
-row), so a DB outage or a lost lock file can't re-open the installer.
-Inspect with `php artisan hybridcore:install-status`.
-
----
 
 ## Extensions & Themes
 
-- **Extensions** live in `extensions/{vendor}/{name}/` and are managed from
-  **Admin → Extensions** (sync, enable, disable, uninstall, ZIP import/update).
-  Scaffold a new one with `php artisan hybridcore:make-extension vendor/name`.
-  - ZIP imports are size- and path-checked; an update swaps files atomically and
-    rolls back if its migrations fail.
-  - An extension that fails to load is flagged in the admin instead of taking the site down.
-  - Each extension keeps its own test suite in its own repository — the core suite
-    only covers the bundled `hybridcore/demo` reference extension.
-- **Themes** live in `themes/{Name}/` and swap the public-facing UI (the admin
-  panel is never themeable). Managed from **Admin → Themes**.
+### Extensions (SDK v2)
 
-See [BUILDING_EXTENSIONS.md](extensions/BUILDING_EXTENSIONS.md) to build your own.
+Extensions live in `extensions/{vendor}/{name}/` and are managed from **Admin → Extensions** (disk sync, ZIP upload, enable/disable, GitHub release checks, one-click updates, and uninstall with optional data retention).
 
----
+- Scaffold a new extension in seconds:
+  ```bash
+  php artisan hybridcore:make-extension yourvendor/yourname --with-admin --with-web
+  ```
+- Register routes (`web`, `admin`, `api`), migrations, seeders, scheduled tasks, permissions, API abilities, webhooks, admin navigation, dashboard widgets, page builder blocks, search providers, profile/account tabs, hooks, value filters, and Vue page slots without modifying a single core file.
+- ZIP imports validate manifest integrity and archive paths; updates swap files atomically and roll back if migrations fail; an extension that fails to boot is isolated and flagged in Admin instead of crashing the site.
+- A complete working reference extension ships inside the repository at [`extensions/hybridcore/demo/`](extensions/hybridcore/demo/README.md).
 
-## Updating
+### Themes
+
+Themes live in `themes/{Name}/`, customize the public storefront/community UI (while keeping the admin panel consistent and reliable), and expose typed settings (`color`, `text`, `textarea`, `toggle`, `select`, `image`) directly in **Admin → Themes**. Color tokens inject cleanly as CSS variables before first paint.
+
+## Updating in Production
 
 ```bash
-php artisan hybridcore:update          # git install: pull, composer, migrate
-php artisan hybridcore:update --local  # ZIP install: files already replaced
+php artisan hybridcore:update          # Git install: pre-flight, backup, pull, composer, migrate
+php artisan hybridcore:update --local  # ZIP install: run after replacing release files
 ```
 
-Or use **Admin → Update**, which also rebuilds the frontend assets. Updates stop before
-changing anything if there are local changes to tracked files or too little disk space,
-and roll back to the previous version if any step fails. Set the channel to **beta**
-to be offered pre-releases.
+Updates can also be triggered from **Admin → System → Updates** (which rebuilds frontend assets automatically). Pre-flight checks abort safely if tracked files were modified or disk space is under 512 MB, and any failed step rolls back migrations and code automatically. Switch to the `beta` channel to test pre-releases, or enable `HYBRIDCORE_REQUIRE_SIGNED_UPDATES=true` to require GPG-verified commits.
 
----
+## Documentation
+
+| Guide | What it covers | Audience |
+|---|---|---|
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Full Linux production setup: requirements, nginx, Redis, Supervisor, Reverb, SSR, hardening, upgrades, and release ZIP builds | Server Admins |
+| [extensions/BUILDING_EXTENSIONS.md](extensions/BUILDING_EXTENSIONS.md) | Complete Extension SDK v2 reference: manifest, `ServiceProvider`, registries, hooks, filters, page slots, blocks, and conventions | Extension Developers |
+| [docs/wiki/Managing-Extensions.md](docs/wiki/Managing-Extensions.md) | Installing, updating, disabling, and uninstalling extensions from the admin panel, plus the trust model | Site Administrators |
+| [BRIDGE.md](BRIDGE.md) | Game-Server Bridge protocol: SHA-256 auth, `/poll`, `/ack`, `/events`, retry semantics, and security rules | Game Plugin Developers |
+| [themes/Default/README.md](themes/Default/README.md) | Theme manifest (`theme.json`), settings schema, CSS color token overrides, and structure | Theme Designers |
+| [extensions/hybridcore/demo/README.md](extensions/hybridcore/demo/README.md) | Working reference extension demonstrating every registry in Extension SDK v2 | Extension Developers |
+| [DESIGN.md](DESIGN.md) | Official dark-first design system, Tailwind v4 color tokens, typography, and UI specifications | Frontend & Theme Devs |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branch workflow, Conventional Commits, automated releases, code standards, and PR checks | Contributors |
+| [SECURITY.md](SECURITY.md) | Supported versions, built-in security controls, private vulnerability reporting, and extension trust boundaries | Security & Operators |
+| [CHANGELOG.md](CHANGELOG.md) | Full release history (auto-updated on every release) | Everyone |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards and reporting | Everyone |
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) — free to run and self-host for your own communities
-and non-profit projects; selling or reselling HybridCore itself is not permitted.
+HybridCore is licensed under **[PolyForm Noncommercial 1.0.0](LICENSE)**:
 
-Extensions and themes are an explicit exception: their authors own them and may sell or
-license them however they like. See [LICENSE](LICENSE) for the full terms.
+- **Free to self-host and run** for your own gaming communities, clans, and non-profit projects.
+- **Reselling or white-labeling HybridCore itself** as a commercial product or hosted service is not permitted without a commercial license.
+- **Explicit exception for creators:** Extension and theme authors own their work completely and may sell, distribute, or license their extensions and themes under any terms they choose.
+
+See [LICENSE](LICENSE) for the full legal text.

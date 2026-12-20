@@ -1,7 +1,14 @@
 # Deploying HybridCore
 
+<p>
+  <img src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white" alt="PHP 8.3+" />
+  <img src="https://img.shields.io/badge/Database-MySQL%208%20%2F%20MariaDB%2010.6%2B-4479A1?logo=mysql&logoColor=white" alt="MySQL 8 / MariaDB 10.6+" />
+  <img src="https://img.shields.io/badge/Cache%20%26%20Queues-Redis%206%2B-DC382D?logo=redis&logoColor=white" alt="Redis 6+" />
+  <img src="https://img.shields.io/badge/Runtime-Nginx%20%2B%20Supervisor-009639?logo=nginx&logoColor=white" alt="Nginx + Supervisor" />
+</p>
+
 A production install guide for **self-hosting** HybridCore on your own Linux
-server. Follow it top to bottom for a first install; jump to [Upgrading](#upgrading)
+server. Follow it top to bottom for a first install, or jump to [Upgrading](#9-upgrading)
 for updates.
 
 - [1. Server requirements](#1-server-requirements)
@@ -431,11 +438,14 @@ sudo supervisorctl restart hybridcore-horizon hybridcore-reverb hybridcore-ssr
 
 ## 10. Building a release archive
 
-Every push to `main` that passes CI is released automatically: the `release`
-job in `.github/workflows/ci.yml` bumps the patch version, tags it, builds the
-archive below, and publishes it as a GitHub Release with the ZIP attached.
-Bump a minor/major version yourself (edit `package.json`'s `version` before
-pushing) when a release is more than a patch.
+Every push to `main` that passes CI is evaluated automatically by the
+`determine-version` and `release` jobs in `.github/workflows/ci.yml`:
+Conventional Commits since the last tag decide the SemVer bump (`feat:` for
+minor, `fix:` / `perf:` / `refactor:` for patch, `!:` or `BREAKING CHANGE` for
+major; `chore:` / `docs:` / `ci:` / `test:` / `style:` only skips releasing).
+When a bump applies, CI updates `package.json`, `UpdateController::VERSION`, and
+`CHANGELOG.md`, tags the commit, builds the archive below, and publishes a
+GitHub Release with the ZIP attached.
 
 To build one by hand (a local test, an off-band build):
 

@@ -1,5 +1,11 @@
 # HybridCore Design System & UI Specifications
 
+<p>
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/Theme-Dark--First-050810" alt="Dark-First" />
+  <img src="https://img.shields.io/badge/Contrast-WCAG%20AA-16a34a" alt="WCAG AA" />
+</p>
+
 Official design guidelines, tokens, component standards, and visual architecture for HybridCore.
 
 ---

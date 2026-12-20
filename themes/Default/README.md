@@ -1,5 +1,11 @@
 # Default Theme
 
+<p>
+  <img src="https://img.shields.io/badge/Type-Official%20Theme-0ea5e9" alt="Official Theme" />
+  <img src="https://img.shields.io/badge/Styling-Tailwind%20CSS%204-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/Palette-Dark--First-334155" alt="Dark-First" />
+</p>
+
 The official default dark theme for HybridCore.
 
 ## Structure

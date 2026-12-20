@@ -1,50 +1,42 @@
 # Managing Extensions
 
-Everything game-specific is built as an extension on top of the core. Manage them
-from **Admin → Extensions**.
+<p>
+  <img src="https://img.shields.io/badge/Admin-Extensions-0ea5e9" alt="Admin Extensions" />
+  <img src="https://img.shields.io/badge/Install-ZIP%20%26%20Disk-334155" alt="ZIP and Disk Install" />
+  <img src="https://img.shields.io/badge/Updates-Atomic%20Rollback-16a34a" alt="Atomic Rollback" />
+</p>
 
-> **Trust model.** Extensions are not a sandboxed, vetted marketplace — they
-> are trusted, first-party-style PHP plugins that run with full application
-> privileges the moment they're enabled. Importing a ZIP validates its
-> manifest and archive safety, not what its code does. Only install
-> extensions from an author you trust.
+Everything game-specific (stores, voting, ban lists, forums, stats, tournaments) is built as an extension on top of HybridCore. Manage installed extensions from **Admin → Extensions**.
+
+> **Trust model:** Extensions are first-party-style PHP plugins that run with full application privileges once enabled. Importing a ZIP validates its manifest, version constraints, and archive paths (preventing zip-slip), not what the PHP code inside does. Only install extensions from authors you trust.
 
 ## Installing an extension
 
-**From disk** — place the extension folder under `extensions/{vendor}/{name}/`,
-then click **Sync from disk**. It appears in the list, disabled.
+- **From disk:** place the extension folder under `extensions/{vendor}/{name}/`, then click **Sync from disk**. It appears in the list in a disabled state until you enable it.
+- **From a ZIP:** click **Import**, upload the `.zip`, review the manifest preview (version, permissions, routes, migrations), and confirm. Importing a newer ZIP for an existing extension runs as an update.
 
-**From a ZIP** — click **Import**, choose the `.zip`, review the preview
-(version, permissions, routes, migrations) and confirm. If the same extension is
-already installed, the import becomes an **update**.
+## Enabling and disabling
 
-## Enabling & disabling
-
-- **Enable** — runs the extension's migrations and seeder, publishes its assets,
-  and activates its routes, navigation and widgets. Version and dependency
-  requirements are checked first; if they aren't met, enabling is blocked with a
-  clear message.
-- **Disable** — stops loading the extension. Its data stays in the database.
+- **Enable:** checks PHP, core, and extension dependency requirements first. Once satisfied, runs the extension's migrations and seeder, publishes its assets, and activates its routes, navigation, slots, and widgets.
+- **Disable:** stops loading the extension while leaving its database tables and settings intact.
 
 ## Updating
 
-Import a newer ZIP of an installed extension. Files are replaced and any new
-migrations run automatically. Downgrades are rejected.
+- **From GitHub:** extensions that declare `update_url` in `extension.json` check for new releases automatically (optionally using a shared GitHub token configured in Admin to avoid API rate limits). Update individual extensions or click **Update all**.
+- **From a ZIP:** import a newer ZIP archive of an installed extension. Downgrades are rejected.
+
+Updates swap files atomically and run new migrations. If an updated extension fails to boot or its migrations fail, HybridCore rolls back automatically so the site stays online.
 
 ## Uninstalling
 
-On the extension's detail page, click **Uninstall**. You choose whether to also
-drop its data:
+Open the extension's detail page and click **Uninstall**, then choose what happens to its data:
 
-- **Delete data** — rolls back its migrations (drops its tables) and removes its
-  settings and files.
-- **Keep data** — removes files but preserves the database, so a future reinstall
-  keeps existing content.
+- **Delete data:** rolls back migrations (drops tables) and removes settings and files.
+- **Keep data:** removes extension files while preserving database tables for a future reinstall.
 
 ## Building your own
 
-See [BUILDING_EXTENSIONS.md](https://github.com/HybridMindLabs/HybridCore/blob/main/extensions/BUILDING_EXTENSIONS.md)
-for the full SDK. Quick start:
+See [BUILDING_EXTENSIONS.md](../../extensions/BUILDING_EXTENSIONS.md) for the full Extension SDK v2 reference, or start from the bundled [`extensions/hybridcore/demo/`](../../extensions/hybridcore/demo/README.md) extension:
 
 ```bash
 php artisan hybridcore:make-extension yourvendor/yourname --with-admin --with-web
