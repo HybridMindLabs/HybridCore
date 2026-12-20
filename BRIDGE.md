@@ -1,61 +1,68 @@
 # Game-Server Bridge
 
-The bridge lets an in-game plugin (AMXX, SourceMod, or anything that can make
-an HTTPS request) securely pull commands queued by the site — vote rewards,
-store purchases, bans — and report events back (kills, connects, chat) for
-core/extensions to react to.
+<p>
+  <img src="https://img.shields.io/badge/Protocol-HTTPS%20JSON-0ea5e9" alt="Protocol HTTPS JSON" />
+  <img src="https://img.shields.io/badge/Auth-SHA--256%20Bearer-334155" alt="Auth SHA-256 Bearer" />
+  <img src="https://img.shields.io/badge/Rate%20Limit-120%20req%2Fmin-2563EB" alt="Rate Limit 120 req/min" />
+  <img src="https://img.shields.io/badge/Delivery-Up%20to%205%20retries-16a34a" alt="Up to 5 retries" />
+</p>
 
-Implementation: `app/Services/Bridge/BridgeService.php`,
-`app/Http/Controllers/Api/BridgeController.php`,
-`app/Http/Middleware/AuthenticateBridgeServer.php`.
+The Game-Server Bridge lets any in-game plugin (AMXX, SourceMod, Minecraft, FiveM, or anything capable of HTTPS requests) pull commands queued by HybridCore (store purchases, vote rewards, bans) and send gameplay telemetry back (kills, connects, chat) so core and extensions can react.
 
----
+Implementation:
+- `app/Services/Bridge/BridgeService.php`
+- `app/Http/Controllers/Api/BridgeController.php`
+- `app/Http/Middleware/AuthenticateBridgeServer.php`
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant Ext as Core / Extension
+    participant HC as HybridCore Bridge API
+    participant Plugin as In-Game Server Plugin
+
+    Ext->>HC: BridgeService::queue($server, $cmd, $source)
+    loop Every 2-5 seconds
+        Plugin->>HC: POST /api/bridge/poll (Bearer hcb_...)
+        HC-->>Plugin: 200 { server, commands: [...] }
+        Plugin->>Plugin: Execute console commands
+        Plugin->>HC: POST /api/bridge/ack { ids: [...] }
+        HC-->>Plugin: 200 { acked: N }
+    end
+    Plugin->>HC: POST /api/bridge/events { events: [...] }
+    HC-->>Plugin: 200 { accepted: [...] }
+    HC->>Ext: ProcessBridgeEvents -> App\Support\Hooks
+```
 
 ## Setup
 
-1. Admin panel → Servers → open a server → **Generate bridge token**.
-2. Copy the token — it is shown once and stored only as a SHA-256 hash. Losing
-   it means generating a new one (the old one is invalidated).
-3. Configure the plugin with the token and the site's base URL.
-4. Revoking the token (Admin → Servers → **Revoke**) disables the bridge for
-   that server immediately; a new token must be issued to reconnect.
+1. Open **Admin → Servers**, select a server, and click **Generate bridge token**.
+2. Copy the token immediately. It is displayed once and stored only as a SHA-256 hash; losing it requires generating a new token, which invalidates the old one.
+3. Configure your game plugin with the token and your HybridCore base URL.
+4. Clicking **Revoke** on the server disables the bridge immediately until a new token is issued.
 
-Each server row has a **command log** (the terminal icon, badged with the
-pending count) — the last 10 commands with status, delivery attempts, and
-which **source** queued them (`core`, `hybridcore/store`, or any extension
-that called `BridgeService::queue()`), so a command showing up in-game is
-always traceable back to what asked for it. A still-pending command can be
-cancelled from there before it's ever delivered.
-
----
+Each server row includes a **command log** (terminal icon badged with the pending count) showing the last 10 commands, their status, delivery attempts, and the `source` that queued them (`core`, `hybridcore/store`, or any extension). Still-pending commands can be cancelled from the log before delivery.
 
 ## Authentication
 
-Every request carries the token as a bearer token:
+Send the token as a Bearer header on every request:
 
-```
+```http
 Authorization: Bearer hcb_<40 random chars>
 ```
 
-`AuthenticateBridgeServer` resolves it to a `Server` via
-`hash('sha256', $token)` lookup — the plaintext token is never stored, so a
-database leak does not expose live credentials. An invalid or revoked token
-gets `401 {"error": "Unauthenticated."}`.
+`AuthenticateBridgeServer` resolves the server via a `hash('sha256', $token)` lookup. Plaintext tokens are never persisted, so a database leak does not expose live server credentials. An invalid or revoked token returns `401 {"error": "Unauthenticated."}`.
 
-A successful request also stamps `bridge_last_seen_at` on the server
-(`saveQuietly()` — no model events), which the admin panel uses to show
-online/offline.
+Every authenticated request stamps `bridge_last_seen_at` on the server (`saveQuietly()`, firing no model events), which the admin panel uses to show bridge online/offline status.
 
-All three endpoints are rate-limited to **120 requests/minute** (`BRIDGE_RATE_LIMIT`), keyed by the resolved server — not the caller's IP, so several servers behind one box/NAT don't share a bucket.
-
----
+All three endpoints are rate-limited to **120 requests/minute** (`BRIDGE_RATE_LIMIT`), keyed per resolved server rather than caller IP, so multiple game servers behind one host or NAT do not share a bucket.
 
 ## Endpoints
 
 ### `POST /api/bridge/poll`
 
-Fetch the next batch of pending commands (also doubles as a heartbeat — call
-this on an interval, e.g. every 2–5s).
+Fetches the next batch of pending commands and acts as a heartbeat. Call this on an interval (for example every 2 to 5 seconds).
 
 Response:
 
@@ -68,81 +75,81 @@ Response:
 }
 ```
 
-Up to **25** commands per poll (`BridgeService::PULL_LIMIT`). Commands are
-marked `delivered` on hand-out; if they're never acked they're redelivered
-after a 2-minute grace period, up to **5** attempts
-(`BridgeService::MAX_ATTEMPTS`) before being abandoned. Commands past their
-TTL are expired and never delivered, even mid-flight.
+- Returns up to **25** commands per poll (`BridgeService::PULL_LIMIT`).
+- Commands are marked `delivered` on hand-out. Unacknowledged commands are redelivered after a 2-minute grace period, up to **5** attempts (`BridgeService::MAX_ATTEMPTS`), before being abandoned.
+- Commands past their TTL expire automatically and are never delivered.
 
 ### `POST /api/bridge/ack`
 
-Confirm a command actually ran, so it isn't redelivered.
+Confirms that one or more commands ran so they are not redelivered:
 
 ```json
 { "ids": [501, 502] }
 ```
 
-Response: `{ "acked": 2 }` — the count actually matched (already-acked or
-unknown ids are silently ignored).
+Response:
+
+```json
+{ "acked": 2 }
+```
+
+Returns the count actually matched; already-acked or unknown IDs are ignored silently.
 
 ### `POST /api/bridge/events`
 
-Report telemetry back to the site — kills, connects, chat, whatever an
-extension wants to listen for.
+Reports gameplay events back to HybridCore for extensions to consume:
 
 ```json
 {
   "events": [
-    { "id": "seq-42", "type": "player.kill", "at": 1699999999, "data": { "killer": "...", "victim": "..." } }
+    {
+      "id": "seq-42",
+      "type": "player.kill",
+      "at": 1699999999,
+      "data": { "killer": "...", "victim": "..." }
+    }
   ]
 }
 ```
 
-- `id` — plugin-assigned, used for de-duplication (a resend of an already-seen
-  id is accepted but not stored twice — safe to retry on a timeout).
-- `type` — free-form string, max 64 chars, no control characters.
-- `data` — arbitrary object, serialized form capped at 8000 chars.
-- `at` — optional unix timestamp; omit to use server receipt time.
+| Field | Rules |
+|---|---|
+| `id` | Plugin-assigned deduplication ID. Resending an already-seen ID is accepted without storing a duplicate, making timeout retries safe. |
+| `type` | Free-form event name, max 64 characters, no control characters. |
+| `data` | Arbitrary JSON object; serialized form capped at 8,000 characters. |
+| `at` | Optional Unix timestamp; omit to use server receipt time. |
 
-Up to **100** events per call (`BridgeService::INGEST_LIMIT`). Accepted events
-are dispatched to `App\Support\Hooks` listeners via
-`App\Jobs\ProcessBridgeEvents` — see `extensions/BUILDING_EXTENSIONS.md` for
-subscribing to them from an extension. Raw events are pruned after **30 days**.
+- Accepts up to **100** events per request (`BridgeService::INGEST_LIMIT`).
+- Accepted events are dispatched to `App\Support\Hooks` listeners via `App\Jobs\ProcessBridgeEvents`. See [extensions/BUILDING_EXTENSIONS.md](extensions/BUILDING_EXTENSIONS.md) to subscribe from an extension.
+- Raw event records are pruned after **30 days**.
 
-Response: `{ "accepted": ["seq-42"] }` — drop these ids from the plugin's
-resend queue.
+Response:
 
----
+```json
+{ "accepted": ["seq-42"] }
+```
 
-## Queueing commands (core / extensions)
+Drop every returned ID from the plugin's local retry queue.
+
+## Queueing commands (core and extensions)
 
 ```php
 app(BridgeService::class)->queue($server, "hc_give_vip {$steamId} 30d", 'hybridcore/store');
 ```
 
-`$command` must be 1–500 characters with no control characters (rejected, not
-sanitised — newlines could smuggle a second console command into the game
-server). `$source` is a free-form label capped at 64 chars — it's what shows
-up in the admin command log, so use something identifiable
-(`hybridcore/store`, not `plugin`). TTL defaults to 24h.
+- `$command` must be 1 to 500 characters with no control characters (rejected rather than sanitised, so newlines cannot smuggle a second console command).
+- `$source` is a label up to 64 characters displayed in the admin command log (use a clear identifier like `hybridcore/store`).
+- Default TTL is 24 hours.
 
-A queued command can be pulled back before delivery:
+Cancel a queued command before delivery:
 
 ```php
-app(BridgeService::class)->cancel($server, $command); // false if already delivered
+app(BridgeService::class)->cancel($server, $command); // returns false if already delivered
 ```
-
----
 
 ## Security notes
 
-- Token = 40 bytes of entropy, `hcb_` prefix, only the hash is persisted.
-- One token per server — scope is implicit (a plugin can only ever act as the
-  server it authenticates as).
-- Command payloads are length- and control-character-checked before storage;
-  the plugin is still responsible for treating `command` as an opaque console
-  string, not something to further interpolate.
-- Event `data` is capped and stored as-is; if an extension renders it back to
-  a browser, that extension owns escaping it (see `SECURITY.md`'s extension
-  trust model — a compromised or malicious game server can only feed data
-  into events, not execute PHP).
+- Tokens carry 40 bytes of entropy with the `hcb_` prefix; only the SHA-256 hash is stored.
+- Scope is strictly one token per server; a plugin can only poll, ack, and report events for its own server.
+- Payloads are validated for length and control characters before storage; plugins must still treat `command` as an opaque console string rather than interpolating it further.
+- Event `data` is capped and stored as received. Any extension rendering event data in a browser must escape it properly (see [SECURITY.md](SECURITY.md) for the extension trust model).

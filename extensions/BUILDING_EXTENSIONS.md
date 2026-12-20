@@ -1,7 +1,13 @@
 # Building HybridCore Extensions
 
+<p>
+  <img src="https://img.shields.io/badge/Extension%20SDK-v2-0ea5e9" alt="Extension SDK v2" />
+  <img src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white" alt="Laravel 13" />
+  <img src="https://img.shields.io/badge/Vue-3%20%2B%20Inertia-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue 3 + Inertia" />
+</p>
+
 > A complete guide to creating production-ready extensions.
-> Reference implementation: `extensions/hybridcore/announcements/`
+> Bundled reference implementation: [`extensions/hybridcore/demo/`](hybridcore/demo/README.md) · Scaffold new extensions with `php artisan hybridcore:make-extension vendor/name`.
 
 **Trust model.** An extension is first-party-style PHP that runs with the
 same privileges as the rest of the application the moment an admin enables

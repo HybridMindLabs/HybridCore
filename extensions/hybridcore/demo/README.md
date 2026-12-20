@@ -1,6 +1,12 @@
-# Demo
+# Demo Extension
 
-A reference HybridCore extension exercising every registry in the Extension
+<p>
+  <img src="https://img.shields.io/badge/Type-Reference%20Extension-0ea5e9" alt="Reference Extension" />
+  <img src="https://img.shields.io/badge/Extension%20SDK-v2-2563EB" alt="Extension SDK v2" />
+  <img src="https://img.shields.io/badge/Registries-18%20Examples-16a34a" alt="18 Examples" />
+</p>
+
+A bundled reference HybridCore extension exercising every registry in the Extension
 SDK, with a short, working example of each. Copy this extension's structure
 as the starting point for a new one.
 
