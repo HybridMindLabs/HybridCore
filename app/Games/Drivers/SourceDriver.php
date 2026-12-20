@@ -241,7 +241,7 @@ final class SourceDriver implements GameDriver
             }
 
             $current = $socket->receive();
-        } while (count($packets) < $expected && count($packets) < 32);
+        } while (count($packets) < 32);
 
         ksort($packets);
         $payload = implode('', $packets);
