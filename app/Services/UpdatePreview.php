@@ -80,8 +80,9 @@ class UpdatePreview
     public function blockingProblems(): array
     {
         $report = $this->build();
+        $checks = is_array($report['checks'] ?? null) ? $report['checks'] : [];
 
-        return collect($report['checks'] ?? [])
+        return collect($checks)
             ->where('ok', false)
             ->map(fn (array $c) => "The new version needs {$c['label']}. {$c['detail']}.")
             ->values()->all();

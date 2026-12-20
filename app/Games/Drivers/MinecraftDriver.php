@@ -59,7 +59,11 @@ final class MinecraftDriver implements GameDriver
         }
     }
 
-    /** Read the length-prefixed status packet and return its JSON payload. */
+    /**
+     * Read the length-prefixed status packet and return its JSON payload.
+     *
+     * @param  resource  $socket
+     */
     private function readStatus($socket): string
     {
         $this->readVarInt($socket);       // total packet length
@@ -94,6 +98,7 @@ final class MinecraftDriver implements GameDriver
         return $out;
     }
 
+    /** @param  resource  $socket */
     private function readVarInt($socket): int
     {
         $value = 0;

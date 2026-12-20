@@ -307,7 +307,7 @@ class SettingController extends Controller
                 'at' => $log->created_at?->toIso8601String(),
                 // The activity log redacts secret keys to "[redacted]" on its own;
                 // those come back as masked changes.
-                'changes' => collect($log->properties['changes'])
+                'changes' => collect(is_array($log->properties['changes'] ?? null) ? $log->properties['changes'] : [])
                     ->map(fn ($c) => is_array($c) && isset($c['masked'])
                         ? $c
                         : ['from' => null, 'to' => null, 'masked' => true])

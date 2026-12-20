@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\LogsActivity;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -79,7 +80,8 @@ class Rule extends Model
         return $slug;
     }
 
-    public function scopePublished($query): void
+    /** @param  Builder<self>  $query */
+    public function scopePublished(Builder $query): void
     {
         $query->where('published', true);
     }

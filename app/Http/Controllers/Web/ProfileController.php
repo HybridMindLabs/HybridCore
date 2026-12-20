@@ -11,6 +11,7 @@ use App\Services\Extensions\Registries\FilterRegistry;
 use App\Services\Extensions\Registries\ProfileTabRegistry;
 use App\Services\SettingsService;
 use App\Support\Filters;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -169,8 +170,11 @@ class ProfileController extends Controller
             ->all();
     }
 
-    /** @return array<int, array{username: string|null, name: string, avatar: string|null}> */
-    private function miniUsers($relation): array
+    /**
+     * @param  BelongsToMany<User, User>  $relation
+     * @return array<int, array{username: string|null, name: string, avatar: string|null}>
+     */
+    private function miniUsers(BelongsToMany $relation): array
     {
         return $relation
             ->whereNull('banned_at')

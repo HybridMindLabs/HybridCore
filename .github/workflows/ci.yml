@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -17,22 +21,8 @@ jobs:
     name: PHP — Lint & Test
     runs-on: ubuntu-latest
 
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: hybridcore_test
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -57,7 +47,7 @@ jobs:
         run: composer audit
 
       # Baselined at adoption: existing findings are frozen, new code is
-      # analysed at level 5. Shrink phpstan-baseline.neon over time.
+      # analysed at level 6. Shrink phpstan-baseline.neon over time.
       - name: Static analysis (PHPStan)
         run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
@@ -89,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -101,7 +91,7 @@ jobs:
         run: npm ci
 
       - name: Security audit (npm)
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
 
       # Fails on errors only; unused-variable findings stay warnings for now.
       - name: Lint (ESLint)
@@ -129,7 +119,7 @@ jobs:
       bump: ${{ steps.compute.outputs.bump }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -177,7 +167,7 @@ jobs:
       # roles are exempted) — every release commit gets rejected as an
       # unchecked direct push. RELEASE_TOKEN is a maintainer PAT that already
       # holds one of those roles, so its push bypasses cleanly.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN }}
