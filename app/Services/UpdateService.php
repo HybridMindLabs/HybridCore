@@ -45,9 +45,11 @@ class UpdateService
                 return null;
             }
 
+            $payload = $response->json();
+
             $release = $beta
-                ? collect($response->json())->first(fn ($r) => is_array($r) && ! ($r['draft'] ?? false))
-                : $response->json();
+                ? (is_array($payload) ? collect($payload)->first(fn ($r) => is_array($r) && ! ($r['draft'] ?? false)) : null)
+                : $payload;
 
             if (! is_array($release)) {
                 return null;

@@ -172,7 +172,7 @@ class BackupController extends Controller
         // Restore pages
         if (! empty($data['data']['content']['pages']) && is_array($data['data']['content']['pages'])) {
             foreach ($data['data']['content']['pages'] as $page) {
-                if (empty($page['slug'])) {
+                if (! is_array($page) || empty($page['slug'])) {
                     continue;
                 }
                 Page::updateOrCreate(
@@ -186,7 +186,7 @@ class BackupController extends Controller
         // Restore menus
         if (! empty($data['data']['content']['menus']) && is_array($data['data']['content']['menus'])) {
             foreach ($data['data']['content']['menus'] as $menuData) {
-                if (empty($menuData['slug'])) {
+                if (! is_array($menuData) || empty($menuData['slug'])) {
                     continue;
                 }
                 $menu = Menu::updateOrCreate(

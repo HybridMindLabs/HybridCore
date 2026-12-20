@@ -3,7 +3,7 @@ includes:
     - phpstan-baseline.neon
 
 parameters:
-    level: 5
+    level: 6
 
     # Core only. Extensions live in their own repositories and are gitignored
     # here, so a developer with them checked out would analyse — and baseline —

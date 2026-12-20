@@ -3,11 +3,12 @@
 namespace App\Http\Resources\Api;
 
 use App\Models\Server;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class ServerResource extends JsonResource
 {
-    public function toArray($request): array
+    public function toArray(Request $request): array
     {
         /** @var Server $server */
         $server = $this->resource;

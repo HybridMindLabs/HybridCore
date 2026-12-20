@@ -243,7 +243,11 @@ class Server extends Model
         return (new ServerSnapshot)->setRawAttributes($attributes, true);
     }
 
-    public function scopeActive($query)
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }
