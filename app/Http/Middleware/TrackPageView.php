@@ -29,7 +29,9 @@ class TrackPageView
                 $data = [
                     'session_id' => substr(session()->getId(), 0, 40),
                     'user_id' => $request->user()?->id,
-                    'ip_hash' => hash('sha256', $request->ip()),
+                    // Keyed: a plain sha256 of an IP is undone by hashing all 4 billion
+                    // IPv4 addresses, so it would still be personal data.
+                    'ip_hash' => hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')),
                     'path' => substr($request->path(), 0, 500),
                     'route_name' => $request->route()?->getName(),
                     'device_type' => $this->deviceType($request->userAgent() ?? ''),

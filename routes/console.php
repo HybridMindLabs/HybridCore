@@ -79,6 +79,12 @@ Schedule::call(function () {
     ActivityLog::where('created_at', '<', now()->subDays(180))->delete();
 })->daily()->name('prune-activity-log');
 
+// Sign-in history holds IP addresses and browsers; the privacy policy keeps it
+// for 180 days like the activity log.
+Schedule::call(function () {
+    DB::table('login_histories')->where('created_at', '<', now()->subDays(180))->delete();
+})->daily()->name('prune-login-history');
+
 // Notifications by the "Retain notifications for" setting (Users & Access):
 // read ones go after N days, unread ones get twice as long so nobody loses
 // something they never saw.
