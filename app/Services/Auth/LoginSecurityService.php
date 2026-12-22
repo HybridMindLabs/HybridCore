@@ -31,9 +31,11 @@ class LoginSecurityService
 
         // A brand-new account's first-ever login is expected from an unseen
         // IP — only a login after that baseline is "new" in a way worth
-        // alerting on.
+        // alerting on. last_login_at marks the baseline too: sign-in history
+        // is pruned after 180 days, and an account that comes back after that
+        // must still get the alert.
         $isNewDevice = $ip !== null
-            && $user->loginHistories()->exists()
+            && ($user->last_login_at !== null || $user->loginHistories()->exists())
             && ! $user->loginHistories()->where('ip_address', $ip)->exists();
 
         $user->forceFill([

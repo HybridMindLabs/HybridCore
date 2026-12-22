@@ -64,6 +64,20 @@ class NewLoginNotificationTest extends TestCase
         Mail::assertQueued(NewLoginMail::class, fn ($mail) => $mail->hasTo($user->email));
     }
 
+    public function test_a_returning_account_whose_history_was_pruned_still_gets_the_alert(): void
+    {
+        $user = User::factory()->create(['password' => bcrypt('password')]);
+        // Signed in before, but that history has since been pruned.
+        $user->forceFill(['last_login_at' => now()->subYear()])->save();
+
+        Mail::fake();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('account.index'));
+
+        Mail::assertQueued(NewLoginMail::class, fn ($mail) => $mail->hasTo($user->email));
+    }
+
     public function test_admin_login_is_recorded_and_alerted_on_a_new_ip(): void
     {
         $admin = User::factory()->create(['is_admin' => true, 'password' => bcrypt('password')]);
