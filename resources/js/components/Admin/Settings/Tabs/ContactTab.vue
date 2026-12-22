@@ -12,7 +12,7 @@ const businessFields = [
     { key: 'business_name', label: 'Legal name', placeholder: 'Example Ltd', hint: 'Person or company that runs the site. Defaults to the site name.' },
     { key: 'business_registration', label: 'Company number', placeholder: '123456789', hint: 'For example the EIK/BULSTAT in Bulgaria.' },
     { key: 'business_vat', label: 'VAT number', placeholder: 'BG123456789', hint: 'Leave empty if you are not registered for VAT.' },
-    { key: 'business_email', label: 'Contact email', placeholder: 'support@example.com', hint: 'Defaults to the contact form recipient.' },
+    { key: 'business_email', label: 'Contact email', placeholder: 'support@example.com', hint: 'Published on the legal pages and invoices. Leave empty to point people to the contact page.' },
     { key: 'business_phone', label: 'Phone', placeholder: '+359 …', hint: '' },
 ] as const;
 

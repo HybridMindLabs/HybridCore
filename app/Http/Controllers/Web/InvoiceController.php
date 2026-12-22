@@ -26,7 +26,7 @@ class InvoiceController extends Controller
             'invoice' => $invoice,
             'payment' => $invoice->payment,
             'siteName' => $this->settings->appName(),
-            'contactEmail' => BusinessDetails::all()['business_email'],
+            'contactEmail' => BusinessDetails::all()['business_email'] ?: (string) config('app.contact_email', ''),
             'business' => BusinessDetails::all(),
         ]);
 

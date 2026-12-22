@@ -26,8 +26,8 @@ final class BusinessDetails
         }
 
         $details['business_name'] = $details['business_name'] ?: $settings->appName();
-        $details['business_email'] = $details['business_email']
-            ?: (string) ($settings->get('contact_recipient_email') ?: config('mail.from.address'));
+        // Not the contact form recipient: that inbox may be private. Only an
+        // address the owner typed here is published.
 
         return $details;
     }
