@@ -30,7 +30,7 @@ function select(code: string) {
         <button type="button"
             :aria-expanded="open"
             aria-haspopup="listbox"
-            :aria-label="t('navigation.language')"
+            :aria-label="`${currentLocale.toUpperCase()} – ${t('navigation.language')}`"
             :title="t('navigation.language')"
             class="flex items-center gap-2 px-2.5 h-9 text-[12px] rounded-lg border outline-none transition-all duration-200 uppercase tracking-wide font-semibold focus-visible:ring-2 focus-visible:ring-hc-accent/50"
             :class="dark

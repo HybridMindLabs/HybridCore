@@ -58,7 +58,7 @@ function handleThumbDrop(e: DragEvent) {
 }
 // form.featured_image holds a disk-relative path ("news/images/x.png") for
 // uploads, or an absolute URL when pasted manually — normalize either into
-// something an <img> can actually load.
+// something an <img alt=""> can actually load.
 const thumbPreviewUrl = computed(() => {
     const val = props.form.featured_image;
     if (!val) return '';
@@ -178,7 +178,7 @@ function submit() {
                         <!-- Preview -->
                         <div v-if="form.featured_image"
                             class="relative rounded-xl overflow-hidden border border-zinc-800/70 aspect-video">
-                            <img :src="thumbPreviewUrl" class="w-full h-full object-cover" />
+                            <img alt="" :src="thumbPreviewUrl" class="w-full h-full object-cover" />
                             <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-2">
                                 <span class="text-white text-[12px] font-semibold">Replace image</span>
                             </div>
