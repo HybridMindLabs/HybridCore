@@ -14,6 +14,7 @@ use App\Services\Extensions\ExtensionSettingsResolver;
 use App\Services\Extensions\Registries\SettingsRegistry;
 use App\Services\Localization\LocaleService;
 use App\Services\SettingsService;
+use App\Support\BusinessDetails;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -145,6 +146,7 @@ class SettingController extends Controller
             'notif_retention_days' => (int) ($get('notif_retention_days', '90') ?: 90),
             // Contact
             'contact_recipient_email' => $get('contact_recipient_email', ''),
+            ...collect(BusinessDetails::KEYS)->mapWithKeys(fn ($key) => [$key => $get($key, '')])->all(),
             // Captcha
             'captcha_provider' => $get('captcha_provider', 'none'),
             'captcha_turnstile_site_key' => $get('captcha_turnstile_site_key', ''),
@@ -222,6 +224,7 @@ class SettingController extends Controller
             'notif_retention_days' => (string) ($data['notif_retention_days'] ?? 90),
             // Contact
             'contact_recipient_email' => $data['contact_recipient_email'] ?? '',
+            ...collect(BusinessDetails::KEYS)->mapWithKeys(fn ($key) => [$key => trim((string) ($data[$key] ?? ''))])->all(),
             // Captcha
             'captcha_provider' => $data['captcha_provider'] ?? 'none',
             'captcha_turnstile_site_key' => $data['captcha_turnstile_site_key'] ?? '',

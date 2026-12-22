@@ -47,6 +47,12 @@ export interface PlatformSettings {
     dm_max_length: number;
     notif_retention_days: number;
     contact_recipient_email: string;
+    business_name: string;
+    business_address: string;
+    business_registration: string;
+    business_vat: string;
+    business_email: string;
+    business_phone: string;
     captcha_provider: string;
     captcha_turnstile_site_key: string;
     captcha_turnstile_secret_key_set: boolean;
@@ -129,6 +135,12 @@ export function settingsFormData(s: PlatformSettings) {
         dm_max_length:                 s.dm_max_length ?? 2000,
         notif_retention_days:          s.notif_retention_days ?? 90,
         contact_recipient_email:       s.contact_recipient_email ?? '',
+        business_name:                 s.business_name ?? '',
+        business_address:              s.business_address ?? '',
+        business_registration:         s.business_registration ?? '',
+        business_vat:                  s.business_vat ?? '',
+        business_email:                s.business_email ?? '',
+        business_phone:                s.business_phone ?? '',
         captcha_provider:              s.captcha_provider ?? 'none',
         captcha_turnstile_site_key:    s.captcha_turnstile_site_key ?? '',
         captcha_turnstile_secret_key:  '',

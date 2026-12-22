@@ -45,6 +45,13 @@ class LegalPageSeeder extends Seeder
                 'content' => $this->cookies(),
             ],
             [
+                'slug' => 'refunds',
+                'title' => 'Refund Policy',
+                'subtitle' => null,
+                'content_updated_at' => now()->format('Y-m-d'),
+                'content' => $this->refunds(),
+            ],
+            [
                 'slug' => 'dmca',
                 'title' => 'DMCA',
                 'subtitle' => null,
@@ -54,150 +61,198 @@ class LegalPageSeeder extends Seeder
         ];
     }
 
-    private function terms(): string
+    public function terms(): string
     {
         return <<<'MD'
-## 1. Acceptance of Terms
+## 1. Who we are
 
-By accessing or using the Platform, you agree to be bound by these Terms of Service. If you do not agree, please do not use the Platform.
+This site is run by **{business_name}** ({business_address}). Company number: {business_registration}. VAT number: {business_vat}. You can reach us at {business_email}, {business_phone} or through the [contact page]({contact_url}).
 
-## 2. Eligibility
+## 2. Accepting these terms
 
-You must be at least **13 years old** to use the Platform. By registering, you confirm that you meet this requirement.
+By creating an account, posting, or buying something on {site_name} you agree to these Terms. If you do not agree, do not use the site.
 
-## 3. User Accounts
+## 3. Who can use the site
 
-- You are responsible for maintaining the security of your account and password.
-- You must notify us immediately of any unauthorized use of your account.
-- We reserve the right to terminate accounts that violate these terms.
+You must be at least **14 years old** to create an account. If you are younger than the age of digital consent in your country, you need a parent's or guardian's permission.
 
-## 4. Prohibited Conduct
+## 4. Your account
 
-You agree not to:
+- Keep your password safe. You are responsible for what happens under your account.
+- Tell us straight away if someone else gets into your account.
+- We can suspend or close accounts that break these Terms or the [server rules](/rules).
 
-- Post content that is illegal, abusive, threatening, or harassing.
-- Attempt to gain unauthorized access to other accounts or systems.
-- Use the Platform to distribute spam or malware.
-- Impersonate other users or staff members.
+## 5. What you must not do
 
-## 5. User-Generated Content
+- Post content that is illegal, abusive, threatening or harassing.
+- Try to get into other accounts or systems.
+- Send spam or malware.
+- Pretend to be another player or a member of staff.
 
-By posting content on the Platform, you grant us a non-exclusive, worldwide, royalty-free license to display and distribute that content in connection with the Platform.
+## 6. What you post
 
-## 6. Intellectual Property
+You keep the rights to what you post. You let us show it on the site and in the game servers it relates to, for as long as it stays up. We may remove content that breaks these Terms.
 
-All Platform software, design, and branding are the intellectual property of the Platform and may not be reproduced without permission.
+## 7. Purchases
 
-## 7. Limitation of Liability
+Items in the shop are digital in-game perks. Prices are shown before you pay and include any taxes we are required to charge. What happens when you pay, how delivery works and when you can get your money back is set out in the [Refund Policy](/legal/refunds).
 
-The Platform is provided **"as is"** without warranties of any kind. We are not liable for any indirect, incidental, or consequential damages arising from your use of the Platform.
+## 8. Our responsibility
 
-## 8. Changes to Terms
+We try to keep the site and the game servers running, but we cannot promise they will always be available or free of errors. Nothing in these Terms takes away rights you have as a consumer under the law of the country you live in.
 
-We may update these Terms at any time. Continued use of the Platform after changes constitutes acceptance of the new Terms.
+## 9. Changes
 
-## 9. Contact
+We may change these Terms. When the change matters, we will tell registered users before it takes effect. The date at the top of this page shows the latest version.
 
-If you have questions about these Terms, please contact the site administrators.
+## 10. Contact
+
+Questions about these Terms: {business_email} or the [contact page]({contact_url}).
 MD;
     }
 
-    private function privacy(): string
+    public function privacy(): string
     {
         return <<<'MD'
-## 1. Information We Collect
+## 1. Who is responsible for your data
 
-We collect the following information when you use the Platform:
+**{business_name}**, {business_address}, company number {business_registration}, is the controller of your personal data on {site_name}. Contact: {business_email}.
 
-- **Account data** — name, username, email address, and password (stored as a secure hash).
-- **Profile data** — avatar, bio, location, and other optional fields you provide.
-- **Usage data** — pages visited, actions taken, and timestamps of activity.
-- **Technical data** — IP address, browser type, and device information for security purposes.
+## 2. What we collect and why
 
-## 2. How We Use Your Information
+| What | Why | Legal basis |
+|------|-----|-------------|
+| Account: name, username, email, password (stored only as a hash) | To run your account and sign you in | Contract |
+| Profile details you choose to add, and what you post (forum, comments, reviews, messages) | To show them to other members | Contract |
+| Sign-in through Steam or Discord: the account ID and name those services send us | To link that account to yours | Contract |
+| In-game identity you enter at checkout (nickname or Steam ID) | To deliver what you bought to the right player | Contract |
+| Orders and payments: what you bought, amount, date, the payment provider's reference | To deliver the order, handle refunds and keep the records the law requires | Contract, legal obligation |
+| Messages sent through the contact form, with your IP address | To answer you and to stop abuse | Legitimate interest |
+| Security data: IP address, browser and device, sign-in history, actions by staff | To protect accounts and the site | Legitimate interest |
+| Visit statistics: pages viewed, device type, country, and a scrambled form of your IP address that cannot be turned back | To see how the site is used | Legitimate interest |
+| Emails you choose to receive (digests, notifications) | To send them | Consent, which you can withdraw in your email settings |
 
-- To provide and improve the Platform's features and services.
-- To send transactional emails (e.g., password resets, notification digests).
-- To enforce our Terms of Service and protect the safety of users.
-- To display your public profile to other members.
+We do **not** sell your data and we do not use it for advertising.
 
-## 3. Data Sharing
+## 3. Payments
 
-We do **not** sell or rent your personal data to third parties. We may share data with:
+Payments are handled by the payment provider you choose at checkout (for example Stripe, PayPal or Revolut). They receive your payment details directly; we never see or store your card number. Their own privacy policies apply to what they collect.
 
-- Service providers that help us operate the Platform (e.g., hosting).
-- Law enforcement when required by applicable law.
+## 4. Other services the site uses
 
-## 4. Cookies
+- **Hosting and email**: our hosting company stores the site's data, and our email provider sends the emails.
+- **Spam protection**: if a form shows a check from Cloudflare Turnstile, hCaptcha or Google reCAPTCHA, that service receives your IP address and browser data to tell people from bots.
+- **Steam and Discord**: only if you choose to sign in with them.
+- **Embedded videos**: YouTube videos load from youtube-nocookie.com and only send data to YouTube when you press play.
+- **Minecraft skins**: when you enter a Minecraft nickname in the shop, your browser loads its avatar from mc-heads.net.
+- **Visitor statistics**: if the site uses Plausible or Umami, they count visits without cookies and without storing your IP address.
 
-We use cookies to keep you logged in and to improve your experience. See our [Cookie Policy](/legal/cookies) for details.
+Some of these companies are outside the European Economic Area. Where that is the case, the transfer is covered by an adequacy decision or the European Commission's standard contractual clauses.
 
-## 5. Data Retention
+## 5. How long we keep it
 
-We retain your account data for as long as your account is active. You may request deletion of your account and data at any time from your account settings.
+- Account and profile data: until you delete your account.
+- Posts: until you or a moderator delete them.
+- Visit statistics: 90 days.
+- Security and staff action logs: 180 days.
+- Contact messages: until the matter is closed, at most 2 years.
+- Orders, invoices and payment records: as long as accounting and tax law requires (in Bulgaria, 10 years).
 
-## 6. Your Rights
+## 6. Your rights
 
-Depending on your location, you may have rights to:
+You can ask us to show you, correct, export or delete your data, to stop or limit some processing, and to object to processing based on our legitimate interest. You can download or delete your account yourself under Account settings. For anything else, write to {business_email}. We answer within one month.
 
-- Access, correct, or delete your personal data.
-- Object to or restrict certain processing.
-- Request a copy of your data in a portable format.
+You can also complain to the data protection authority in your country. In Bulgaria that is the Commission for Personal Data Protection (cpdp.bg).
 
-To exercise these rights, contact the site administrators.
+## 7. Children
 
-## 7. Security
+The site is not meant for children under 14. If you believe a child has given us data, contact us and we will delete it.
 
-We use industry-standard security measures, including password hashing, HTTPS, and session management, to protect your data.
+## 8. Cookies
 
-## 8. Changes to This Policy
+See the [Cookie Policy](/legal/cookies).
 
-We may update this Privacy Policy periodically. We will notify registered users of significant changes.
+## 9. Changes
+
+When we change this policy in a way that matters, we will tell registered users. The date at the top of this page shows the latest version.
 MD;
     }
 
-    private function cookies(): string
+    public function cookies(): string
     {
         return <<<'MD'
-## What Are Cookies?
+## Short version
 
-Cookies are small text files placed on your device by a website. They are widely used to make websites work, or work more efficiently, and to provide information to the site owners.
+{site_name} only uses cookies the site needs to work. We do not use advertising or tracking cookies, so we do not ask for cookie consent.
 
-## Cookies We Use
+## Cookies
 
-### Essential Cookies
+| Cookie | What it does | How long |
+|--------|--------------|----------|
+| Session cookie (named after the site, ending in `_session`) | Keeps you signed in and remembers your cart | Until you close the browser, or {session_minutes} minutes without activity |
+| `XSRF-TOKEN` | Stops other sites from sending forms in your name | Same as the session |
+| `remember_web_…` | Keeps you signed in on this device, only if you tick "Remember me" | Up to 400 days, or until you sign out |
 
-| Cookie | Purpose | Duration |
-|--------|---------|----------|
-| `session` | Keeps you logged in during your visit | Session |
-| `XSRF-TOKEN` | Protects against cross-site request forgery attacks | Session |
-| `theme` | Remembers your light/dark mode preference | 1 year |
-| `locale` | Remembers your language preference | 1 year |
+## Saved in your browser
 
-These cookies are strictly necessary for the Platform to function. You cannot opt out of them while using the Platform.
+The site also saves a few settings in your browser's local storage. They never leave your device:
 
-### Functional Cookies
+- light or dark mode, and whether snow or the homepage slider is on;
+- the last tab you opened in your account, and drafts of forum posts you are writing;
+- announcements you closed, and the player details you entered in the shop.
 
-These cookies enhance your experience but are not essential:
+## Other services
 
-| Cookie | Purpose | Duration |
-|--------|---------|----------|
-| `remember_token` | Keeps you logged in across browser sessions (if "Remember me" is checked) | 30 days |
+- Spam checks from Cloudflare Turnstile, hCaptcha or Google reCAPTCHA, if a form uses one, may set their own cookie to tell people from bots.
+- YouTube videos load without cookies until you press play.
+- Payment pages (Stripe, PayPal, Revolut) are on the provider's own site and use their own cookies.
 
-## Managing Cookies
+## Managing cookies
 
-You can control cookies through your browser settings. Note that disabling essential cookies will prevent you from logging in or using certain features.
+You can delete or block cookies in your browser's settings. If you block the session cookie you will not be able to sign in.
+MD;
+    }
 
-Most browsers allow you to:
-- View what cookies are stored.
-- Delete cookies individually or all at once.
-- Block cookies from specific or all websites.
+    public function refunds(): string
+    {
+        return <<<'MD'
+## What you are buying
 
-Refer to your browser's help documentation for instructions.
+Everything in the shop is a digital in-game perk (for example VIP status, ranks or items) delivered to the player you name at checkout. The price, what is included and how long it lasts are shown on each item before you pay.
 
-## Changes to This Policy
+## Delivery
 
-We may update this Cookie Policy from time to time. The "Last updated" date at the top of this page reflects the most recent revision.
+After your payment is confirmed, the perk is sent to the game server. If the server is offline at that moment, it is delivered as soon as the server is back. If it has not arrived within 24 hours, contact us and we will deliver it or refund you.
+
+## Your 14-day right of withdrawal
+
+If you live in the EU, you normally have 14 days to cancel a purchase without giving a reason.
+
+For digital perks, this right ends once delivery has started, **but only if** you asked for delivery to start straight away and confirmed that you lose the right to cancel. You do this by ticking the box at checkout. If delivery has not started yet, you can still cancel and get your money back in full.
+
+To cancel, write to {business_email} with your order number. You can use this wording:
+
+> I hereby withdraw from my contract for the following order: [order number], ordered on [date]. Name: [your name]. Date: [today].
+
+We refund you within 14 days, using the same payment method you used.
+
+## When something goes wrong
+
+You are always entitled to a fix or a refund if:
+
+- the perk was never delivered;
+- it does not work as described on the item page;
+- you were charged twice or charged the wrong amount.
+
+Write to {business_email} or use the [contact page]({contact_url}) with your order number.
+
+## Bans and rule breaks
+
+If your account or player is banned for breaking the [server rules](/rules), perks tied to it stop working. Whether you get any money back in that case depends on the law of your country and the facts of the case; we look at each one individually.
+
+## Who you are buying from
+
+**{business_name}**, {business_address}. Company number: {business_registration}. VAT number: {business_vat}. Email: {business_email}. Phone: {business_phone}.
 MD;
     }
 

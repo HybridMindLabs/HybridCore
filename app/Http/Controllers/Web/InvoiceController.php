@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Services\SettingsService;
+use App\Support\BusinessDetails;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -25,7 +26,8 @@ class InvoiceController extends Controller
             'invoice' => $invoice,
             'payment' => $invoice->payment,
             'siteName' => $this->settings->appName(),
-            'contactEmail' => config('app.contact_email', ''),
+            'contactEmail' => BusinessDetails::all()['business_email'],
+            'business' => BusinessDetails::all(),
         ]);
 
         return $pdf->download($invoice->number().'.pdf');

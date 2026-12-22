@@ -62,6 +62,13 @@ class UpdateSettingsRequest extends FormRequest
             'notif_retention_days' => ['nullable', 'integer', 'min:7', 'max:365'],
             // Contact
             'contact_recipient_email' => ['nullable', 'email', 'max:255'],
+            // Who runs the site, shown on the legal pages and invoices
+            'business_name' => ['nullable', 'string', 'max:255'],
+            'business_address' => ['nullable', 'string', 'max:500'],
+            'business_registration' => ['nullable', 'string', 'max:100'],
+            'business_vat' => ['nullable', 'string', 'max:100'],
+            'business_email' => ['nullable', 'email', 'max:255'],
+            'business_phone' => ['nullable', 'string', 'max:50'],
             // Captcha
             'captcha_provider' => ['nullable', 'string', 'in:none,turnstile,hcaptcha,recaptcha_v2,recaptcha_v3'],
             'captcha_turnstile_site_key' => ['nullable', 'string', 'max:255'],

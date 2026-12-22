@@ -54,7 +54,12 @@
     <div class="sheet">
         <div class="header">
             <div class="left">
-                <div class="site-name">{{ $siteName }}</div>
+                <div class="site-name">{{ $business['business_name'] ?? $siteName }}</div>
+                @foreach (['business_address', 'business_registration', 'business_vat', 'business_phone'] as $field)
+                    @if(($business[$field] ?? '') !== '')
+                        <div class="site-meta">{{ ['business_registration' => 'Company no. ', 'business_vat' => 'VAT ', 'business_phone' => 'Tel. '][$field] ?? '' }}{{ $business[$field] }}</div>
+                    @endif
+                @endforeach
                 @if($contactEmail !== '')
                     <div class="site-meta">{{ $contactEmail }}</div>
                 @endif

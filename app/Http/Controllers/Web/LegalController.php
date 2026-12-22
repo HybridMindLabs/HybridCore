@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\LegalPage;
 use App\Services\SettingsService;
+use App\Support\BusinessDetails;
 use App\Support\MarkdownRenderer;
 use App\Support\Seo;
 use Inertia\Inertia;
@@ -24,7 +25,7 @@ class LegalController extends Controller
         // Rendered here rather than in the browser. These are the pages that
         // most need to be readable without JavaScript, and doing it server side
         // also keeps the markdown parser out of the public bundle.
-        ['html' => $html, 'toc' => $toc] = $this->markdown->render($page->content);
+        ['html' => $html, 'toc' => $toc] = $this->markdown->render(BusinessDetails::fill((string) $page->content));
 
         return Inertia::render('Web/Legal', [
             'slug' => $page->slug,
