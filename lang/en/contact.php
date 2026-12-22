@@ -20,6 +20,8 @@ return [
     /* ── Form ── */
     'form_title' => 'Send us a message',
     'form_required_note' => 'Fields marked with * are required.',
+    'data_notice' => 'We use your name, email and message only to reply to you, and keep them until the matter is closed.',
+    'data_notice_link' => 'Privacy Policy',
     'field_name' => 'Your name',
     'field_email' => 'Email',
     'field_email_hint' => 'We only use this to reply to you.',

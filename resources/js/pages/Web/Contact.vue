@@ -299,6 +299,11 @@ const labelClass = computed(() =>
                             <p v-if="form.errors.captcha_token" role="alert"
                                class="text-[12px] text-red-600 dark:text-red-400">{{ form.errors.captcha_token }}</p>
 
+                            <p class="text-[11.5px] leading-relaxed" :class="dark ? 'text-zinc-400' : 'text-zinc-600'">
+                                {{ t('contact.data_notice') }}
+                                <a href="/legal/privacy" class="font-semibold text-blue-600 dark:text-blue-400 underline underline-offset-2">{{ t('contact.data_notice_link') }}</a>
+                            </p>
+
                             <div>
                                 <button
                                     type="submit"

@@ -82,6 +82,12 @@ function submit() {
             />
             <CaptchaWidget :provider="props.captcha.provider" :site-key="props.captcha.site_key" @token="onCaptchaToken" />
             <p v-if="form.errors.captcha_token" role="alert" class="text-[12px] text-red-600 dark:text-red-400">{{ form.errors.captcha_token }}</p>
+            <p class="text-[12px] leading-relaxed text-zinc-500">
+                {{ t('auth.register.legal_agree') }}
+                <a href="/legal/terms" target="_blank" class="font-semibold text-blue-500 underline-offset-2 hover:underline">{{ t('auth.register.legal_terms') }}</a>
+                {{ t('auth.register.legal_and') }}
+                <a href="/legal/privacy" target="_blank" class="font-semibold text-blue-500 underline-offset-2 hover:underline">{{ t('auth.register.legal_privacy') }}</a>.
+            </p>
             <Button type="submit" size="lg" :disabled="form.processing" class="w-full justify-center">{{ t('auth.register.submit') }}</Button>
         </form>
 

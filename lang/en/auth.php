@@ -34,6 +34,10 @@ return [
         'password_confirmation' => 'Confirm password',
         'submit' => 'Register',
         'already_have_account' => 'Already have an account?',
+        'legal_agree' => 'By creating an account you agree to the',
+        'legal_terms' => 'Terms of Service',
+        'legal_and' => 'and confirm you have read the',
+        'legal_privacy' => 'Privacy Policy',
     ],
     'forgot' => [
         'title' => 'Reset your password',
