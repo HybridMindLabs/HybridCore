@@ -7,6 +7,14 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.17.1] — 2026-12-25
+
+### Changed
+
+- perf: split Lucide icon chunks and add security regression test suite (#133)
+
+---
+
 ## [0.17.0] — 2026-12-25
 
 ### Added
