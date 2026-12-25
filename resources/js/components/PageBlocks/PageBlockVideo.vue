@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 
-defineProps<{ data: Record<string, any>; props: { embed: string | null } }>();
+defineProps<{ data: { caption?: string }; props: { embed: string | null } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ChevronUp, ChevronDown, Trash2, Plus } from '@lucide/vue';
 import ImageField from './ImageField.vue';
-import { emptyItem, type BlockField, type GameOption } from './types';
+import { emptyItem, type BlockData, type BlockField, type GameOption } from './types';
 
-const props = defineProps<{ fields: BlockField[]; data: Record<string, any>; games: GameOption[] }>();
+const props = defineProps<{ fields: BlockField[]; data: BlockData; games: GameOption[] }>();
 
 const inputClass = 'w-full bg-zinc-900/60 border border-zinc-800/70 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20';
 
-function items(field: BlockField): Record<string, any>[] {
+function items(field: BlockField): BlockData[] {
     if (!Array.isArray(props.data[field.key])) props.data[field.key] = [];
-    return props.data[field.key];
+    return props.data[field.key] as BlockData[];
 }
 
 const singular = (label: string) => label.replace(/s$/, '');
@@ -35,14 +35,17 @@ function moveItem(field: BlockField, index: number, delta: number) {
                 :maxlength="field.max" :class="inputClass + (field.type === 'url' ? ' font-mono text-xs' : '')"
                 :placeholder="field.type === 'url' ? 'https://… or /page' : ''" />
 
-            <textarea v-else-if="field.type === 'textarea'" v-model="data[field.key]" rows="3" :maxlength="field.max" :class="inputClass + ' resize-y'" />
+            <textarea v-else-if="field.type === 'textarea'" :value="String(data[field.key] ?? '')" rows="3" :maxlength="field.max" :class="inputClass + ' resize-y'"
+                @input="data[field.key] = ($event.target as HTMLTextAreaElement).value" />
 
             <template v-else-if="field.type === 'markdown'">
-                <textarea v-model="data[field.key]" rows="6" :maxlength="field.max" :class="inputClass + ' resize-y font-mono text-[13px] leading-relaxed'" />
+                <textarea :value="String(data[field.key] ?? '')" rows="6" :maxlength="field.max" :class="inputClass + ' resize-y font-mono text-[13px] leading-relaxed'"
+                    @input="data[field.key] = ($event.target as HTMLTextAreaElement).value" />
                 <p class="text-[11px] text-zinc-600">Markdown: **bold**, *italic*, [link](https://…), - list, ## heading</p>
             </template>
 
-            <ImageField v-else-if="field.type === 'image'" v-model="data[field.key]" :input-class="inputClass"
+            <ImageField v-else-if="field.type === 'image'" :model-value="String(data[field.key] ?? '')" :input-class="inputClass"
+                @update:model-value="data[field.key] = $event"
                 @picked="(m) => { if ('alt' in data && !data.alt && m.alt) data.alt = m.alt; }" />
 
             <input v-else-if="field.type === 'number'" v-model.number="data[field.key]" type="number" :min="field.min" :max="field.max" :class="inputClass + ' w-32'" />

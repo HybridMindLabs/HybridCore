@@ -67,8 +67,11 @@ function remove(index: number) {
 /** One line under the block name, so a collapsed list is still readable. */
 function summary(block: PageBlock): string {
     const d = block.data;
+    const firstQuestion = Array.isArray(d.items) ? d.items[0]?.question : '';
+    const firstColumn = Array.isArray(d.columns) ? d.columns[0]?.title : '';
+    const imageCount = Array.isArray(d.images) && d.images.length ? `${d.images.length} image(s)` : '';
     const text = d.title || d.question || d.caption || d.alt || d.body || d.text || d.url
-        || d.items?.[0]?.question || d.columns?.[0]?.title || d.images?.length && `${d.images.length} image(s)` || '';
+        || firstQuestion || firstColumn || imageCount || '';
     return String(text).replace(/[#*_>`[\]()]/g, '').slice(0, 90);
 }
 

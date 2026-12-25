@@ -29,13 +29,31 @@ function injectScript(src: string, onLoad: () => void) {
     document.head.appendChild(s);
 }
 
+interface CaptchaRenderOptions {
+    sitekey: string;
+    callback: (token: string) => void;
+    'error-callback': () => void;
+}
+
+interface CaptchaWindow extends Window {
+    turnstile?: { render: (el: HTMLElement | null, options: CaptchaRenderOptions) => void };
+    hcaptcha?: { render: (el: HTMLElement | null, options: CaptchaRenderOptions) => void };
+    grecaptcha?: {
+        render: (el: HTMLElement | null, options: CaptchaRenderOptions) => void;
+        ready: (cb: () => void) => void;
+        execute: (siteKey: string, options: { action: string }) => Promise<string>;
+    };
+}
+
 onMounted(() => {
     if (!props.siteKey || props.provider === 'none') return;
+    const siteKey = props.siteKey;
+    const win = window as CaptchaWindow;
 
     if (props.provider === 'turnstile') {
         injectScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', () => {
-            (window as any).turnstile.render(widgetRef.value, {
-                sitekey: props.siteKey,
+            win.turnstile?.render(widgetRef.value, {
+                sitekey: siteKey,
                 callback: (token: string) => emit('token', token),
                 'error-callback': () => emit('error'),
             });
@@ -44,8 +62,8 @@ onMounted(() => {
 
     if (props.provider === 'hcaptcha') {
         injectScript('https://js.hcaptcha.com/1/api.js?render=explicit', () => {
-            (window as any).hcaptcha.render(widgetRef.value, {
-                sitekey: props.siteKey,
+            win.hcaptcha?.render(widgetRef.value, {
+                sitekey: siteKey,
                 callback: (token: string) => emit('token', token),
                 'error-callback': () => emit('error'),
             });
@@ -54,8 +72,8 @@ onMounted(() => {
 
     if (props.provider === 'recaptcha_v2') {
         injectScript('https://www.google.com/recaptcha/api.js?render=explicit', () => {
-            (window as any).grecaptcha.render(widgetRef.value, {
-                sitekey: props.siteKey,
+            win.grecaptcha?.render(widgetRef.value, {
+                sitekey: siteKey,
                 callback: (token: string) => emit('token', token),
                 'error-callback': () => emit('error'),
             });
@@ -63,9 +81,9 @@ onMounted(() => {
     }
 
     if (props.provider === 'recaptcha_v3') {
-        injectScript(`https://www.google.com/recaptcha/api.js?render=${props.siteKey}`, () => {
-            (window as any).grecaptcha.ready(() => {
-                (window as any).grecaptcha.execute(props.siteKey, { action: 'contact' })
+        injectScript(`https://www.google.com/recaptcha/api.js?render=${siteKey}`, () => {
+            win.grecaptcha?.ready(() => {
+                win.grecaptcha?.execute(siteKey, { action: 'contact' })
                     .then((token: string) => emit('token', token));
             });
         });

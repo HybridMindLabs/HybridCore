@@ -5,7 +5,7 @@ import { useTheme } from '@/composables/useTheme';
 
 interface BlockArticle { title: string; excerpt: string | null; image: string | null; date: string | null; url: string }
 
-defineProps<{ data: Record<string, any>; props: { articles: BlockArticle[] } }>();
+defineProps<{ data: { title?: string }; props: { articles: BlockArticle[] } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');

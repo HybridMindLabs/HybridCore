@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 import { proseClasses } from './prose';
 
-defineProps<{ data: Record<string, any>; props: { html: string } }>();
+defineProps<{ data: Record<string, unknown>; props: { html: string } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');

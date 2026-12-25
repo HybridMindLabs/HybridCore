@@ -4,12 +4,14 @@ import { ChevronDown } from '@lucide/vue';
 import { useTheme } from '@/composables/useTheme';
 import { proseClasses } from './prose';
 
-const props = defineProps<{ data: Record<string, any>; props: { answers: string[] } }>();
+interface FaqItem { question?: string }
+
+const props = defineProps<{ data: { title?: string; items?: FaqItem[] }; props: { answers: string[] } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
-const items = computed(() => (props.data.items ?? []).map((item: any, i: number) => ({ ...item, html: props.props.answers[i] ?? '' }))
-    .filter((item: any) => item.question));
+const items = computed(() => (props.data.items ?? []).map((item, i) => ({ ...item, html: props.props.answers[i] ?? '' }))
+    .filter((item) => item.question));
 </script>
 
 <template>

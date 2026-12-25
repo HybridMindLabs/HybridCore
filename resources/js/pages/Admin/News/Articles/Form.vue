@@ -1,12 +1,30 @@
 ﻿<script setup lang="ts">
 import { ref, computed } from 'vue';
+import type { InertiaForm } from '@inertiajs/vue3';
 import { X, Image as ImageIcon } from '@lucide/vue';
 import MarkdownEditor from '@/components/Admin/MarkdownEditor.vue';
 
+interface ArticleFormData {
+    title: string;
+    slug: string;
+    category_id: number | null;
+    excerpt: string;
+    body: string;
+    format: string;
+    featured_image: string;
+    status: string;
+    is_pinned: boolean;
+    is_featured: boolean;
+    published_at: string;
+    meta_title: string;
+    meta_description: string;
+    og_image: string;
+    tags: string[];
+}
 interface Category { id: number; name: string; color: string }
 interface TagOption { id: number; name: string; slug: string }
 const props = defineProps<{
-    form: any;
+    form: InertiaForm<ArticleFormData>;
     categories: Category[];
     tags: TagOption[];
     submitRoute: string;

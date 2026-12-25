@@ -2,9 +2,13 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 import BlockButtons from './BlockButtons.vue';
+import type { BlockButton } from './types';
 
 // The opening hero is the page heading; further down it is a section heading.
-const props = defineProps<{ data: Record<string, any>; index?: number }>();
+const props = defineProps<{
+    data: { align?: string; image?: string; eyebrow?: string; title?: string; subtitle?: string; buttons?: BlockButton[] };
+    index?: number;
+}>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');

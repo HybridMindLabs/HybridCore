@@ -11,7 +11,7 @@ interface BlockServer {
     players: number; max_players: number; online: boolean; url: string; connect_url: string;
 }
 
-defineProps<{ data: Record<string, any>; props: { servers: BlockServer[] } }>();
+defineProps<{ data: { title?: string }; props: { servers: BlockServer[] } }>();
 
 const { theme } = useTheme();
 const { t } = useLocale();

@@ -2,11 +2,11 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 
-const props = defineProps<{ data: Record<string, any> }>();
+const props = defineProps<{ data: { url?: string; alt?: string; caption?: string; width?: string } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
-const width = computed(() => ({ normal: 'max-w-3xl', wide: 'max-w-5xl', full: 'max-w-none' }[props.data.width as string] ?? 'max-w-3xl'));
+const width = computed(() => ({ normal: 'max-w-3xl', wide: 'max-w-5xl', full: 'max-w-none' }[props.data.width ?? ''] ?? 'max-w-3xl'));
 </script>
 
 <template>

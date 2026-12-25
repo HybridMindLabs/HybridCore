@@ -3,11 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { X } from '@lucide/vue';
 import { useTheme } from '@/composables/useTheme';
 
-const props = defineProps<{ data: Record<string, any> }>();
+interface GalleryImage { url: string; alt?: string; caption?: string }
+
+const props = defineProps<{ data: { images?: Partial<GalleryImage>[]; columns?: string | number } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
-const images = computed<any[]>(() => (props.data.images ?? []).filter((i: any) => i.url));
+const images = computed<GalleryImage[]>(() => (props.data.images ?? []).filter((i): i is GalleryImage => Boolean(i.url)));
 const cols = computed(() => ({ '2': 'sm:grid-cols-2', '3': 'sm:grid-cols-3', '4': 'sm:grid-cols-2 lg:grid-cols-4' }[String(props.data.columns)] ?? 'sm:grid-cols-3'));
 
 const open = ref<number | null>(null);

@@ -16,7 +16,7 @@ const { theme } = useTheme();
 const { t } = useLocale();
 const dark = computed(() => theme.value === 'dark');
 const page = usePage();
-const success = computed(() => (page.props.flash as any)?.success);
+const success = computed(() => page.props.flash?.success);
 
 // `preserveScroll` keeps the viewport where the reader left it — usually
 // scrolled down into the message field — so the confirmation above the form
