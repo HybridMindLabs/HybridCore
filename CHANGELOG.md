@@ -7,6 +7,27 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.17.0] — 2026-12-25
+
+### Added
+
+- say what registration and contact data is used for
+- legal pages that match what the site collects
+
+### Fixed
+
+- never publish the contact form recipient address
+- keep the new-login alert for accounts whose history was pruned
+- alt text, contrast and accessible names
+- drop the uptime and setup claims from the home page
+- key the visitor IP hash and prune sign-in history
+
+### Changed
+
+- perf: harden security, optimize frontend/backend performance, and clear PHPStan baseline (#130)
+
+---
+
 ## [0.16.1] — 2026-12-12
 
 ### Fixed

@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UpdateController extends Controller
 {
-    public const VERSION = '0.16.1';
+    public const VERSION = '0.17.0';
 
     /** Activity-log events shown in the update history. */
     private const HISTORY_EVENTS = ['system.updated', 'system.update_failed', 'system.reverted'];
