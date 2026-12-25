@@ -34,11 +34,13 @@ class ServerConnectionClick extends Model
 
     protected $casts = ['created_at' => 'datetime'];
 
+    /** @return BelongsTo<Server, $this> */
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

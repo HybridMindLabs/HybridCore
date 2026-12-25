@@ -13,11 +13,12 @@ class UpdateSettingsRequest extends FormRequest
         return true;
     }
 
+    /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
             'app_name' => ['required', 'string', 'max:255'],
-            'app_url' => ['required', 'url', 'max:255'],
+            'app_url' => ['required', 'url:http,https', 'max:255'],
             'default_locale' => ['required', 'string', 'max:10'],
             'timezone' => ['required', 'string', 'timezone'],
             'maintenance_mode' => ['boolean'],
@@ -25,10 +26,10 @@ class UpdateSettingsRequest extends FormRequest
             'seo_site_title' => ['nullable', 'string', 'max:255'],
             'seo_meta_description' => ['nullable', 'string', 'max:500'],
             'seo_og_image' => ['nullable', 'string', 'max:255'],
-            'social_discord' => ['nullable', 'url', 'max:255'],
-            'social_steam' => ['nullable', 'url', 'max:255'],
-            'social_twitter' => ['nullable', 'url', 'max:255'],
-            'social_youtube' => ['nullable', 'url', 'max:255'],
+            'social_discord' => ['nullable', 'url:http,https', 'max:255'],
+            'social_steam' => ['nullable', 'url:http,https', 'max:255'],
+            'social_twitter' => ['nullable', 'url:http,https', 'max:255'],
+            'social_youtube' => ['nullable', 'url:http,https', 'max:255'],
             'registration_enabled' => ['boolean'],
             'email_verification_required' => ['boolean'],
             'default_user_role' => ['nullable', 'string', 'max:100'],
@@ -83,7 +84,7 @@ class UpdateSettingsRequest extends FormRequest
             'announcement_banner_enabled' => ['boolean'],
             'announcement_banner_text' => ['nullable', 'string', 'max:500'],
             'announcement_banner_type' => ['nullable', 'string', 'in:info,warning,danger,success'],
-            'announcement_banner_link' => ['nullable', 'string', 'max:255'],
+            'announcement_banner_link' => ['nullable', 'string', 'max:255', 'regex:#^(https?://|/)#i'],
             // Images from the media library or another https host; nothing
             // that could run script (javascript:, data:) in an <img> or <link>.
             'branding_logo' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],

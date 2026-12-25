@@ -21,6 +21,19 @@ interface LocalizationProps {
     [key: string]: unknown;
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getDateFormatter(locale: string, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const resolved = options ?? { dateStyle: 'medium' };
+    const key = `${locale}:${JSON.stringify(resolved)}`;
+    let formatter = dateFormatters.get(key);
+    if (!formatter) {
+        formatter = new Intl.DateTimeFormat(locale, resolved);
+        dateFormatters.set(key, formatter);
+    }
+    return formatter;
+}
+
 /**
  * Localization state shared by HandleInertiaRequests.
  * switchLocale() posts to /locale (or /admin/locale inside the admin panel)
@@ -56,7 +69,7 @@ export function useLocale() {
         if (replace) {
             for (const [param, value] of Object.entries(replace)) {
                 // A missing value reads as nothing rather than the word "undefined".
-                result = result.replace(`:${param}`, String(value ?? ''));
+                result = result.split(`:${param}`).join(String(value ?? ''));
             }
         }
         return result;
@@ -75,7 +88,7 @@ export function useLocale() {
         const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return '';
 
-        return new Intl.DateTimeFormat(currentLocale.value, options ?? { dateStyle: 'medium' }).format(date);
+        return getDateFormatter(currentLocale.value, options).format(date);
     }
 
     function isCurrentLocale(locale: string): boolean {

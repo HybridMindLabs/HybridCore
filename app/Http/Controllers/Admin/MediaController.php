@@ -121,6 +121,7 @@ class MediaController extends Controller
         return back()->with('success', $added ? "Found {$added} image(s) that were not in the library yet." : 'The library is up to date.');
     }
 
+    /** @return LengthAwarePaginator<int, array<string, mixed>> */
     private function listing(Request $request): LengthAwarePaginator
     {
         $search = trim((string) $request->query('search', ''));

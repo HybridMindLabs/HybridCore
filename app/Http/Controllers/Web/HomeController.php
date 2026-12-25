@@ -34,31 +34,36 @@ class HomeController extends Controller
                 ->orderBy('sort_order')
                 ->get();
 
-            $servers = Server::active()->visible()
-                ->with(['latestSnapshot', 'game'])
-                ->get()
+            $gamesById = $games->keyBy('id');
+
+            $servers = $games->flatMap->activeServers
                 ->sortByDesc(fn (Server $s) => ($s->latestSnapshot?->is_online ?? false)
                     ? ($s->latestSnapshot->players_online ?? 0)
                     : -1
                 )
-                ->map(fn (Server $s) => [
-                    'id' => $s->id,
-                    'name' => $s->name ?? $s->latestSnapshot?->name ?? $s->address,
-                    'address' => $s->address,
-                    'game_slug' => $s->game->slug,
-                    'game_name' => $s->game->name,
-                    'game_id' => $s->game_id,
-                    'tags' => $s->tags ?? [],
-                    'is_online' => (bool) ($s->latestSnapshot?->is_online ?? false),
-                    'map' => $s->latestSnapshot?->map ?? '—',
-                    'map_image' => Game::mapImageUrl($s->game->slug, $s->latestSnapshot?->map),
-                    'row_image' => Game::rowImageUrl($s->game->slug, $s->latestSnapshot?->map),
-                    'players' => $s->latestSnapshot?->players_online ?? 0,
-                    'max_players' => $s->latestSnapshot?->players_max ?? 0,
-                    'ping' => $s->latestSnapshot?->ping ?? 0,
-                    'show_route' => route('servers.show', [$s->game->slug, $s->ip, $s->port]),
-                    'connect_route' => route('servers.connect', [$s->game->slug, $s->ip, $s->port]),
-                ])
+                ->map(function (Server $s) use ($gamesById): array {
+                    $game = $gamesById->get($s->game_id);
+                    $gameSlug = $game?->slug ?? '';
+
+                    return [
+                        'id' => $s->id,
+                        'name' => $s->name ?? $s->latestSnapshot?->name ?? $s->address,
+                        'address' => $s->address,
+                        'game_slug' => $gameSlug,
+                        'game_name' => $game?->name ?? '',
+                        'game_id' => $s->game_id,
+                        'tags' => $s->tags ?? [],
+                        'is_online' => (bool) ($s->latestSnapshot?->is_online ?? false),
+                        'map' => $s->latestSnapshot?->map ?? '—',
+                        'map_image' => Game::mapImageUrl($gameSlug, $s->latestSnapshot?->map),
+                        'row_image' => Game::rowImageUrl($gameSlug, $s->latestSnapshot?->map),
+                        'players' => $s->latestSnapshot?->players_online ?? 0,
+                        'max_players' => $s->latestSnapshot?->players_max ?? 0,
+                        'ping' => $s->latestSnapshot?->ping ?? 0,
+                        'show_route' => route('servers.show', [$gameSlug, $s->ip, $s->port]),
+                        'connect_route' => route('servers.connect', [$gameSlug, $s->ip, $s->port]),
+                    ];
+                })
                 ->values();
 
             $gameStats = $games->map(fn (Game $g) => [
@@ -94,7 +99,8 @@ class HomeController extends Controller
         $latestNews = [];
         if (Schema::hasTable('news_articles')) {
             $latestNews = NewsArticle::published()
-                ->with(['category', 'author'])
+                ->select(['id', 'title', 'slug', 'excerpt', 'featured_image', 'category_id', 'author_id', 'reading_time', 'views', 'published_at'])
+                ->with(['category:id,name,slug,color', 'author:id,name'])
                 ->orderByDesc('published_at')
                 ->limit(5)
                 ->get()
@@ -189,7 +195,7 @@ class HomeController extends Controller
             }
 
             if (Schema::hasTable('news_comments')) {
-                NewsComment::with(['user', 'article'])->latest()->limit(8)->get()
+                NewsComment::with(['user:id,username,avatar', 'article:id,title,slug'])->latest()->limit(8)->get()
                     ->each(function ($comment) use ($items) {
                         $items->push([
                             'type' => 'comment',
@@ -244,7 +250,7 @@ class HomeController extends Controller
      * role, badges) — kept out of the globally-shared auth.user prop since
      * it's only needed on the homepage, not on every page load.
      *
-     * @return array{banner: ?string, role: ?array, achievements: Collection<int, string>, unread_messages: int, unread_notifications: int}|null
+     * @return array{banner: ?string, role: ?array{name: string, color: string}, achievements: Collection<int, string>, joined_at: ?string, unread_messages: int, unread_notifications: int}|null
      */
     private function viewerSummary(): ?array
     {

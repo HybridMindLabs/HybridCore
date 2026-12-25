@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, useForm, router } from '@inertiajs/vue3';
+import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { Send, Trash2, ArrowLeft } from '@lucide/vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import { getEcho } from '@/lib/echo';
 import AccountPage from '@/components/Account/AccountPage.vue';
 import { computed, ref, nextTick, onMounted, onUnmounted, watch } from 'vue';
 
@@ -103,24 +104,25 @@ function deleteMessage(msgId: number) {
     });
 }
 
-onMounted(() => {
+let alive = true;
+
+onMounted(async () => {
     nextTick(() => messagesEnd.value?.scrollIntoView());
 
-    const Echo = window.Echo;
-    if (Echo) {
-        typingChannel = Echo.private(`conversation.${props.conversation.id}`);
-        typingChannel.listenForWhisper('typing', () => {
-            otherTyping.value = true;
-            if (otherTypingTimeout) clearTimeout(otherTypingTimeout);
-            otherTypingTimeout = setTimeout(() => { otherTyping.value = false; }, 3000);
-        });
-    }
+    const Echo = await getEcho();
+    if (!alive || !Echo) return;
+    typingChannel = Echo.private(`conversation.${props.conversation.id}`);
+    typingChannel.listenForWhisper('typing', () => {
+        otherTyping.value = true;
+        if (otherTypingTimeout) clearTimeout(otherTypingTimeout);
+        otherTypingTimeout = setTimeout(() => { otherTyping.value = false; }, 3000);
+    });
 });
 
 onUnmounted(() => {
+    alive = false;
     if (otherTypingTimeout) clearTimeout(otherTypingTimeout);
-    const Echo = window.Echo;
-    Echo?.leave(`conversation.${props.conversation.id}`);
+    window.Echo?.leave(`conversation.${props.conversation.id}`);
 });
 </script>
 
@@ -137,12 +139,12 @@ onUnmounted(() => {
     <div class="rounded-2xl border overflow-hidden flex flex-col" :class="dark ? 'border-zinc-800/70 bg-[#111113]' : 'border-zinc-200 bg-white shadow-sm'">
         <!-- Header -->
         <div class="px-5 py-4 border-b flex items-center gap-3" :class="dark ? 'border-zinc-800/60 bg-[#1a1a1e]' : 'border-zinc-100 bg-zinc-50'">
-            <a :href="route('account.messages.index')"
+            <Link :href="route('account.messages.index')"
                 class="w-8 h-8 rounded-lg flex items-center justify-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
                 :class="dark ? 'text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06]' : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70'"
                 :aria-label="t('account.msg_back')" :title="t('account.msg_back')">
                 <ArrowLeft :size="16" :stroke-width="2" aria-hidden="true" />
-            </a>
+            </Link>
             <div class="w-9 h-9 rounded-xl overflow-hidden shrink-0">
                 <img v-if="conversation.other.avatar" :src="conversation.other.avatar" alt="" class="w-full h-full object-cover" />
                 <div v-else class="w-full h-full flex items-center justify-center font-black text-white text-[13px] uppercase"

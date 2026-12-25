@@ -21,15 +21,11 @@ let timer: ReturnType<typeof setInterval> | null = null;
 // WCAG 2.2.2: content that moves on its own for more than five seconds needs a
 // way to stop it. Hover and keyboard focus pause it, there is an explicit
 // toggle, and it never auto-starts for people who asked for reduced motion.
-const reducedMotion = typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-// The user's pause/resume choice is a deliberate preference — resetting it to
-// "playing" on every reload undoes the very thing they just clicked.
+// Read browser preferences in onMounted so SSR and client initial HTML match.
 const AUTOPLAY_STORAGE_KEY = 'hc-home-autoplay';
-const storedAutoplay = typeof window !== 'undefined' ? window.localStorage.getItem(AUTOPLAY_STORAGE_KEY) : null;
-const autoplay = ref(!reducedMotion && storedAutoplay !== '0');
+const autoplay = ref(true);
 const hovered = ref(false);
+const hydrated = ref(false);
 
 function nextSlide() { slideIndex.value = (slideIndex.value + 1) % featured.value.length; }
 function prevSlide() { slideIndex.value = (slideIndex.value - 1 + featured.value.length) % featured.value.length; }
@@ -46,8 +42,27 @@ function resetTimer() {
 // A refresh with fewer online servers must not leave the index past the end.
 watch(featured, (list) => { if (slideIndex.value >= list.length) slideIndex.value = 0; });
 watch([autoplay, hovered, featured], resetTimer);
-watch(autoplay, (value) => { window.localStorage.setItem(AUTOPLAY_STORAGE_KEY, value ? '1' : '0'); });
-onMounted(resetTimer);
+watch(autoplay, (value) => {
+    if (!hydrated.value) return;
+    try {
+        window.localStorage.setItem(AUTOPLAY_STORAGE_KEY, value ? '1' : '0');
+    } catch {
+        // Storage unavailable.
+    }
+});
+onMounted(() => {
+    let reducedMotion = false;
+    let stored: string | null = null;
+    try {
+        reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        stored = window.localStorage.getItem(AUTOPLAY_STORAGE_KEY);
+    } catch {
+        // Storage unavailable.
+    }
+    autoplay.value = !reducedMotion && stored !== '0';
+    hydrated.value = true;
+    resetTimer();
+});
 onUnmounted(() => { if (timer) clearInterval(timer); });
 
 // ── Touch swipe ──────────────────────────────────────────────────

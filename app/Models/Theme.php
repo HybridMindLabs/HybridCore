@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Themes\ThemeResolver;
+use Database\Factories\ThemeFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -52,12 +54,17 @@ use Illuminate\Support\Carbon;
  */
 class Theme extends Model
 {
+    /** @use HasFactory<ThemeFactory> */
     use HasFactory;
 
     protected $fillable = [
         'name', 'slug', 'version', 'author', 'description',
         'type', 'path', 'active', 'preview_image',
-        'installed_at', 'activated_at', 'metadata', 'license_key',
+        'installed_at', 'activated_at', 'metadata',
+    ];
+
+    protected $hidden = [
+        'license_key',
     ];
 
     protected function casts(): array
@@ -74,6 +81,13 @@ class Theme extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => ThemeResolver::clearCache());
+        static::deleted(static fn () => ThemeResolver::clearCache());
+    }
+
+    /** @return HasMany<ThemeSetting, $this> */
     public function settings(): HasMany
     {
         return $this->hasMany(ThemeSetting::class);

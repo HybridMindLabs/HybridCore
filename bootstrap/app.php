@@ -3,6 +3,7 @@
 use App\Http\Middleware\CheckIpBan;
 use App\Http\Middleware\EnsureAppIsInstalled;
 use App\Http\Middleware\EnsureIsAdmin;
+use App\Http\Middleware\EnsureNotBanned;
 use App\Http\Middleware\EnsureNotInMaintenance;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
@@ -42,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['web', RedirectIfInstalled::class])
                 ->withoutMiddleware([
                     EnsureNotInMaintenance::class,
+                    EnsureNotBanned::class,
                     TrackPageView::class,
                     TrackLastSeen::class,
                     CheckIpBan::class,
@@ -78,26 +80,34 @@ return Application::configure(basePath: dirname(__DIR__))
         // topology. Set TRUSTED_PROXIES to a comma-separated list to restrict
         // it (recommended when the origin is reachable directly, since a
         // trusted proxy is allowed to declare the client's IP).
-        $trustedProxies = (string) env('TRUSTED_PROXIES', '*');
+        $trustedProxies = trim((string) env('TRUSTED_PROXIES', '*'));
 
-        $middleware->trustProxies(
-            at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', $trustedProxies)),
-            headers: Request::HEADER_X_FORWARDED_FOR
-                | Request::HEADER_X_FORWARDED_HOST
-                | Request::HEADER_X_FORWARDED_PORT
-                | Request::HEADER_X_FORWARDED_PROTO
-                | Request::HEADER_X_FORWARDED_AWS_ELB,
-        );
+        if ($trustedProxies !== '') {
+            $middleware->trustProxies(
+                at: $trustedProxies === '*' ? '*' : array_values(array_filter(array_map('trim', explode(',', $trustedProxies)))),
+                headers: Request::HEADER_X_FORWARDED_FOR
+                    | Request::HEADER_X_FORWARDED_HOST
+                    | Request::HEADER_X_FORWARDED_PORT
+                    | Request::HEADER_X_FORWARDED_PROTO
+                    | Request::HEADER_X_FORWARDED_AWS_ELB,
+            );
+        }
 
         $middleware->append(SecurityHeaders::class);
 
         $middleware->web(append: [
             SetLocale::class,
             EnsureNotInMaintenance::class,
+            EnsureNotBanned::class,
             HandleInertiaRequests::class,
             TrackPageView::class,
             TrackLastSeen::class,
             CheckIpBan::class,
+        ]);
+
+        $middleware->api(append: [
+            CheckIpBan::class,
+            EnsureNotBanned::class,
         ]);
 
         // When not authenticated: redirect to admin login if on admin path and app is installed;

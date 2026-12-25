@@ -215,12 +215,22 @@ class User extends Authenticatable implements MustVerifyEmail
         return ($value ?: null) ?? ($this->name ?: null) ?? $this->username ?? '?';
     }
 
+    /** @var Collection<int, string>|null */
+    private ?Collection $resolvedPermissionSlugs = null;
+
     /** True with either a confirmed TOTP secret or at least one registered passkey. */
     public function hasTwoFactorEnabled(): bool
     {
-        return $this->two_factor_confirmed_at !== null || $this->webauthnCredentials()->exists();
+        if ($this->two_factor_confirmed_at !== null) {
+            return true;
+        }
+
+        return $this->relationLoaded('webauthnCredentials')
+            ? $this->webauthnCredentials->isNotEmpty()
+            : $this->webauthnCredentials()->exists();
     }
 
+    /** @return HasMany<WebauthnCredential, $this> */
     public function webauthnCredentials(): HasMany
     {
         return $this->hasMany(WebauthnCredential::class);
@@ -243,16 +253,19 @@ class User extends Authenticatable implements MustVerifyEmail
 
     // ── Relationships ────────────────────────────────────────────────────────
 
+    /** @return BelongsToMany<Role, $this> */
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'user_role')->withPivot('is_primary');
     }
 
+    /** @return HasMany<ConnectedAccount, $this> */
     public function connectedAccounts(): HasMany
     {
         return $this->hasMany(ConnectedAccount::class);
     }
 
+    /** @return HasMany<Conversation, $this> */
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class, 'participant_1_id')
@@ -265,6 +278,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(UserBlock::class, 'blocker_id');
     }
 
+    /** @return HasMany<UserAchievement, $this> */
     public function achievements(): HasMany
     {
         return $this->hasMany(UserAchievement::class);
@@ -276,19 +290,31 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Server::class, 'server_favourites');
     }
 
-    /** Games the user picked in Account → Preferences. */
+    /**
+     * Games the user picked in Account → Preferences.
+     *
+     * @return BelongsToMany<Game, $this>
+     */
     public function preferredGames(): BelongsToMany
     {
         return $this->belongsToMany(Game::class, 'user_game_preferences')->withTimestamps();
     }
 
-    /** Users this user follows. */
+    /**
+     * Users this user follows.
+     *
+     * @return BelongsToMany<User, $this>
+     */
     public function following(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'user_follows', 'follower_id', 'followed_id')->withTimestamps();
     }
 
-    /** Users following this user. */
+    /**
+     * Users following this user.
+     *
+     * @return BelongsToMany<User, $this>
+     */
     public function followers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'user_follows', 'followed_id', 'follower_id')->withTimestamps();
@@ -341,10 +367,15 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @return Collection<int, string> */
     public function permissionSlugs(): Collection
     {
-        return $this->roles
+        return $this->resolvedPermissionSlugs ??= $this->roles
             ->flatMap(fn (Role $role) => $role->permissionSlugsCached())
             ->unique()
             ->values();
+    }
+
+    public function flushPermissionCache(): void
+    {
+        $this->resolvedPermissionSlugs = null;
     }
 
     public function primaryRole(): ?Role
@@ -367,7 +398,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return UserBlock::where('blocker_id', $userId)->where('blocked_id', $this->id)->exists();
     }
 
-    public function canChangUsername(): bool
+    public function canChangeUsername(): bool
     {
         if (! $this->username_changed_at) {
             return true;
@@ -378,6 +409,13 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->username_changed_at->addDays($cooldownDays)->isPast();
     }
 
+    /** @deprecated Use canChangeUsername() instead. */
+    public function canChangUsername(): bool
+    {
+        return $this->canChangeUsername();
+    }
+
+    /** @return array<int, string> */
     protected static function getActivityLogIgnoredAttributes(): array
     {
         return [

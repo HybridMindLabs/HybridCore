@@ -34,7 +34,11 @@ class BridgeEventRegistry
         $this->listeners[$type][] = $handler;
     }
 
-    /** Dispatch one event to every matching handler. */
+    /**
+     * Dispatch one event to every matching handler.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function dispatch(Server $server, string $type, array $data, ?CarbonInterface $occurredAt = null): void
     {
         $handlers = array_merge(

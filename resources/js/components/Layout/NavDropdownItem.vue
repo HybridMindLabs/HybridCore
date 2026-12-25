@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import { ArrowRight, Link as LinkIcon } from '@lucide/vue';
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
+import { isInternalHref } from '@/lib/navLink';
 import NavBadges from './NavBadges.vue';
 import type { NavLink } from './usePublicNav';
 
@@ -11,6 +13,7 @@ const emit = defineEmits<{ navigate: [] }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
+const internal = computed(() => isInternalHref(props.link.href, props.link.target));
 
 // Each group has its own colour, so the three menus are told apart at a glance.
 const TILES = {
@@ -23,8 +26,10 @@ const tile = computed(() => TILES[props.link.tone ?? 'none'][dark.value ? 0 : 1]
 </script>
 
 <template>
-    <a :href="link.href" :target="link.target"
-        :rel="link.target === '_blank' ? 'noopener noreferrer' : undefined"
+    <component :is="internal ? Link : 'a'" :href="link.href"
+        :prefetch="internal ? true : undefined"
+        :target="internal ? undefined : link.target"
+        :rel="!internal && link.target === '_blank' ? 'noopener noreferrer' : undefined"
         :aria-current="active ? 'page' : undefined"
         class="group/item flex items-center gap-3 rounded-xl px-2.5 py-2 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-hc-accent/50"
         :class="active
@@ -46,5 +51,5 @@ const tile = computed(() => TILES[props.link.tone ?? 'none'][dark.value ? 0 : 1]
         <ArrowRight :size="14" :stroke-width="2"
             class="shrink-0 -translate-x-1 opacity-0 transition-all duration-200 group-hover/item:translate-x-0 group-hover/item:opacity-100"
             :class="dark ? 'text-zinc-500' : 'text-zinc-400'" aria-hidden="true" />
-    </a>
+    </component>
 </template>

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import { useClickOutside } from '@/composables/useClickOutside';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
+import { isInternalHref } from '@/lib/navLink';
 import { safeUrl } from '@/lib/safeUrl';
 import { publicNavIcon, usePublicNav, type PublicUser } from './usePublicNav';
 
@@ -87,12 +88,13 @@ const initial = computed(() => (props.user.name.trim()[0] ?? '?').toUpperCase())
                     {{ link.label }}
                 </Link>
                 <!-- Extension-registered user-menu links -->
-                <a v-for="entry in userMenu" :key="entry.url" :href="safeUrl(entry.url)"
+                <component :is="isInternalHref(safeUrl(entry.url)) ? Link : 'a'"
+                    v-for="entry in userMenu" :key="entry.url" :href="safeUrl(entry.url)"
                     class="flex items-center gap-2.5 px-4 py-2 text-[13px] transition-colors w-full" :class="item"
                     @click="open = false">
                     <component :is="publicNavIcon(entry.icon)" :size="14" :stroke-width="1.8" aria-hidden="true" />
                     {{ entry.label }}
-                </a>
+                </component>
             </div>
 
             <div v-if="user.can_access_admin" class="border-t py-1.5" :class="dark ? 'border-zinc-800' : 'border-zinc-100'">

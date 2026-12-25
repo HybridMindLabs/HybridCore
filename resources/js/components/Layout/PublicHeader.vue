@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import SocialLinks from '@/components/UI/SocialLinks.vue';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
+import { isInternalHref } from '@/lib/navLink';
 import HeaderLanguageMenu from './HeaderLanguageMenu.vue';
 import HeaderNav from './HeaderNav.vue';
 import NavBadges from './NavBadges.vue';
@@ -137,8 +138,11 @@ const iconButton = computed(() => dark.value
                     :class="dark ? 'text-zinc-500' : 'text-zinc-400'">{{ node.label }}</div>
                 <!-- A link after a group would read as part of it. -->
                 <div v-else-if="navTree[i - 1]?.kind === 'group'" class="mx-3 my-1.5 border-t" :class="dark ? 'border-zinc-800' : 'border-zinc-200'" />
-                <a v-for="link in node.kind === 'link' ? [node.link] : node.items" :key="link.key" :href="link.href" :target="link.target"
-                    :rel="link.target === '_blank' ? 'noopener noreferrer' : undefined"
+                <component :is="isInternalHref(link.href, link.target) ? Link : 'a'"
+                    v-for="link in node.kind === 'link' ? [node.link] : node.items" :key="link.key"
+                    :href="link.href"
+                    :target="isInternalHref(link.href, link.target) ? undefined : link.target"
+                    :rel="!isInternalHref(link.href, link.target) && link.target === '_blank' ? 'noopener noreferrer' : undefined"
                     :aria-current="isActive(link.href) ? 'page' : undefined"
                     class="flex items-center gap-2.5 px-3 py-2.5 text-[13px] rounded-md transition-colors"
                     :class="isActive(link.href) ? (dark ? 'text-white bg-zinc-800/70' : 'text-zinc-900 bg-zinc-100') : mobileLink"
@@ -146,7 +150,7 @@ const iconButton = computed(() => dark.value
                     <component :is="link.icon" v-if="link.icon" :size="14" :stroke-width="1.75" aria-hidden="true" />
                     {{ link.label }}
                     <NavBadges :live="link.live" :fresh="link.fresh" class="ml-auto" />
-                </a>
+                </component>
             </template>
             <div class="flex items-center gap-3 pt-3 mt-1 border-t" :class="dark ? 'border-zinc-800' : 'border-zinc-200'">
                 <template v-if="!user">

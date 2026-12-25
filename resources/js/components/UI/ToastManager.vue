@@ -32,15 +32,16 @@ const iconColors = {
 
 <template>
     <Teleport v-if="mounted" to="body">
-        <div class="fixed bottom-6 right-6 z-[9999] flex flex-col gap-2 pointer-events-none">
+        <div class="fixed bottom-6 right-6 z-[9999] flex flex-col gap-2 pointer-events-none" aria-live="polite" aria-atomic="false">
             <TransitionGroup name="toast">
                 <div v-for="t in toasts" :key="t.id"
+                    :role="t.type === 'error' ? 'alert' : 'status'"
                     class="pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-sm min-w-[280px] max-w-[380px]"
                     :class="styles[t.type]">
-                    <component :is="icons[t.type]" :size="16" :stroke-width="2" class="shrink-0 mt-0.5" :class="iconColors[t.type]" />
+                    <component :is="icons[t.type]" :size="16" :stroke-width="2" class="shrink-0 mt-0.5" :class="iconColors[t.type]" aria-hidden="true" />
                     <p class="flex-1 text-[13px] font-semibold leading-snug">{{ t.message }}</p>
-                    <button type="button" class="shrink-0 opacity-50 hover:opacity-100 transition-opacity" @click="dismiss(t.id)">
-                        <X :size="13" :stroke-width="2" />
+                    <button type="button" aria-label="Dismiss notification" class="shrink-0 opacity-50 hover:opacity-100 transition-opacity" @click="dismiss(t.id)">
+                        <X :size="13" :stroke-width="2" aria-hidden="true" />
                     </button>
                 </div>
             </TransitionGroup>

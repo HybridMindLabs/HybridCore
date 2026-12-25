@@ -42,11 +42,13 @@ class Invoice extends Model
         return 'INV-'.str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
     }
 
+    /** @return BelongsTo<Payment, $this> */
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

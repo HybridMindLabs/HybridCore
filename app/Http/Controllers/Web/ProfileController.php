@@ -11,6 +11,7 @@ use App\Services\Extensions\Registries\FilterRegistry;
 use App\Services\Extensions\Registries\ProfileTabRegistry;
 use App\Services\SettingsService;
 use App\Support\Filters;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,8 +29,7 @@ class ProfileController extends Controller
             ->with([
                 'roles' => fn ($q) => $q->wherePivot('is_primary', true),
                 'achievements',
-                'favouriteServers.game',
-                'favouriteServers.latestSnapshot',
+                'favouriteServers' => fn ($q) => $q->visible()->with(['game', 'latestSnapshot']),
                 'connectedAccounts',
             ])
             ->firstOrFail();
@@ -70,6 +70,13 @@ class ProfileController extends Controller
             'connect_url' => route('servers.connect', [$server->game->slug, $server->ip, $server->port]),
             'show_route' => route('servers.show', [$server->game->slug, $server->ip, $server->port]),
         ]);
+
+        $reviews = ServerReview::where('user_id', $user->id)
+            ->whereHas('server.game')
+            ->with('server.game')
+            ->latest()
+            ->limit(10)
+            ->get();
 
         return Inertia::render('Web/Profile', app(FilterRegistry::class)->apply(Filters::PROFILE_SHOW_PROPS, [
             'profile' => [
@@ -112,8 +119,8 @@ class ProfileController extends Controller
                     : false,
                 'connected_accounts' => $this->connectedAccountLinks($user),
             ],
-            'activity' => $this->recentActivity($user),
-            'reviews' => $this->reviewsWritten($user),
+            'activity' => $this->recentActivity($user, $reviews),
+            'reviews' => $this->reviewsWritten($reviews),
             'followers' => $this->miniUsers($user->followers()),
             'following' => $this->miniUsers($user->following()),
             // Extension-registered profile panels (rendered via global slot components).
@@ -149,15 +156,12 @@ class ProfileController extends Controller
      * next to Achievements/Favourite Servers rather than buried in the
      * activity feed's one-line summary.
      *
+     * @param  Collection<int, ServerReview>  $reviews
      * @return array<int, array{id: int, server_name: string, game_slug: string, rating: int, body: string|null, created_at: string, show_route: string}>
      */
-    private function reviewsWritten(User $user): array
+    private function reviewsWritten(Collection $reviews): array
     {
-        return ServerReview::where('user_id', $user->id)
-            ->with('server.game')
-            ->latest()
-            ->limit(10)
-            ->get()
+        return $reviews
             ->map(fn (ServerReview $review) => [
                 'id' => $review->id,
                 'server_name' => $review->server->name ?? $review->server->address,
@@ -167,6 +171,7 @@ class ProfileController extends Controller
                 'created_at' => $review->created_at->diffForHumans(),
                 'show_route' => route('servers.show', [$review->server->game->slug, $review->server->ip, $review->server->port]),
             ])
+            ->values()
             ->all();
     }
 
@@ -180,7 +185,7 @@ class ProfileController extends Controller
             ->whereNull('banned_at')
             ->latest('user_follows.created_at')
             ->limit(24)
-            ->get()
+            ->get(['users.id', 'users.username', 'users.name', 'users.avatar'])
             ->map(fn (User $u) => [
                 'username' => $u->username,
                 'name' => $u->name,
@@ -194,9 +199,10 @@ class ProfileController extends Controller
      * merged and sorted by date (most recent 10). Returns structured
      * type + params so the label is translated client-side.
      *
+     * @param  Collection<int, ServerReview>  $reviews
      * @return array<int, array{type: string, params: array<string, string|int>, at: string, url: string|null}>
      */
-    private function recentActivity(User $user): array
+    private function recentActivity(User $user, Collection $reviews): array
     {
         $items = collect();
 
@@ -209,12 +215,6 @@ class ProfileController extends Controller
             ]);
         }
 
-        $reviews = ServerReview::where('user_id', $user->id)
-            ->with('server.game')
-            ->latest()
-            ->limit(10)
-            ->get();
-
         foreach ($reviews as $review) {
             $server = $review->server;
             $items->push([
@@ -226,7 +226,7 @@ class ProfileController extends Controller
         }
 
         $comments = NewsComment::where('user_id', $user->id)
-            ->with('article')
+            ->with('article:id,slug,title')
             ->latest()
             ->limit(10)
             ->get();

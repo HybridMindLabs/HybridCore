@@ -57,22 +57,11 @@ jobs:
       - name: Generate key
         run: php artisan key:generate
 
-      # Covers tests/ and the demo extension only (see phpunit.xml). Other
-      # extensions live in their own repositories and run their suites there.
-      #
-      # Real CI figure (run #31035223160, 2026-08-05): 67.7%. Floored at 60 —
-      # a few points of margin so one borderline PR doesn't redden the build,
-      # while still catching an actual coverage regression.
-      #
-      # Coverage is measured serially: per-worker line data would have to be
-      # merged, and the suite is fast enough that it is not worth it.
-      - name: Run tests
-        run: php artisan test --coverage --min=60
-
-      # Parallel workers each get an isolated storage dir (see Tests\TestCase),
-      # so this also guards against cross-process state leaking back in.
-      - name: Run tests in parallel
-        run: php artisan test --parallel
+      # Covers tests/ and the demo extension only (see phpunit.xml). Runs in
+      # parallel with PCOV coverage merging so we guard against both coverage
+      # regressions and cross-process state leaks in a single pass.
+      - name: Run tests (parallel with coverage)
+        run: php artisan test --parallel --coverage --min=60
 
   frontend:
     name: Frontend — TypeScript & Build
@@ -184,6 +173,12 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
+
+      - name: Cache Composer
+        uses: actions/cache@v6
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
 
       - name: Install dependencies
         run: |

@@ -46,6 +46,7 @@ class NewsComment extends Model
 
     protected $fillable = ['article_id', 'user_id', 'body'];
 
+    /** @return Builder<self> */
     public function prunable(): Builder
     {
         return static::onlyTrashed()
@@ -60,6 +61,7 @@ class NewsComment extends Model
         return $this->belongsTo(NewsArticle::class, 'article_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -56,12 +56,13 @@ class SecurityHeaders
         return $response;
     }
 
-    /** Login, registration, and password-reset flows — never cache these. */
+    /** Login, registration, 2FA, account security, and password-reset flows — never cache these. */
     private function isSensitivePath(Request $request): bool
     {
         return $request->is(
             'login', 'register', 'forgot-password', 'reset-password', 'reset-password/*',
-            'admin/login',
+            'two-factor-challenge', 'account', 'account/*',
+            'admin/login', 'admin/confirm-password',
         );
     }
 

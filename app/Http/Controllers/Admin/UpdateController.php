@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -24,6 +25,9 @@ class UpdateController extends Controller
 
     /** Activity-log events shown in the update history. */
     private const HISTORY_EVENTS = ['system.updated', 'system.update_failed', 'system.reverted'];
+
+    /** @var array{hash: string, subject: string, date: string}|null */
+    private ?array $cachedCommit = null;
 
     public function __construct(
         private readonly ActivityLogService $activity,
@@ -94,11 +98,16 @@ class UpdateController extends Controller
 
     public function check(UpdatePreview $preview): JsonResponse
     {
-        shell_exec('cd '.base_path().' && git fetch origin 2>&1');
-        $log = shell_exec('cd '.base_path().' && git log HEAD..origin/$(git rev-parse --abbrev-ref HEAD) --pretty=format:\'%H|%s|%an|%ar\' 2>&1');
+        Process::path(base_path())->timeout(30)->run(['git', 'fetch', 'origin']);
+        $branch = $this->currentBranch();
+        $log = $branch !== 'unknown'
+            ? Process::path(base_path())->timeout(15)->run([
+                'git', 'log', "HEAD..origin/{$branch}", '--pretty=format:%H|%s|%an|%ar',
+            ])->output()
+            : '';
 
         $commits = [];
-        if ($log) {
+        if ($log !== '') {
             foreach (array_filter(explode("\n", trim($log))) as $line) {
                 [$hash, $subject, $author, $date] = array_pad(explode('|', $line, 4), 4, '');
                 $commits[] = compact('hash', 'subject', 'author', 'date');
@@ -208,17 +217,28 @@ class UpdateController extends Controller
         return response()->json([...$progress, 'running' => $updater->isRunning()]);
     }
 
+    /** @return array{hash: string, subject: string, date: string} */
     private function currentCommit(): array
     {
-        $hash = trim(shell_exec('cd '.base_path().' && git rev-parse --short HEAD 2>/dev/null') ?? '');
-        $subject = trim(shell_exec('cd '.base_path().' && git log -1 --pretty=format:\'%s\' 2>/dev/null') ?? '');
-        $date = trim(shell_exec('cd '.base_path().' && git log -1 --pretty=format:\'%ar\' 2>/dev/null') ?? '');
+        if ($this->cachedCommit !== null) {
+            return $this->cachedCommit;
+        }
 
-        return compact('hash', 'subject', 'date');
+        $result = Process::path(base_path())->timeout(10)->run(['git', 'log', '-1', '--pretty=format:%h|%s|%ar']);
+        if (! $result->successful()) {
+            return $this->cachedCommit = ['hash' => '', 'subject' => '', 'date' => ''];
+        }
+
+        [$hash, $subject, $date] = array_pad(explode('|', trim($result->output()), 3), 3, '');
+
+        return $this->cachedCommit = compact('hash', 'subject', 'date');
     }
 
     private function currentBranch(): string
     {
-        return trim(shell_exec('cd '.base_path().' && git rev-parse --abbrev-ref HEAD 2>/dev/null') ?? 'unknown');
+        $result = Process::path(base_path())->timeout(10)->run(['git', 'rev-parse', '--abbrev-ref', 'HEAD']);
+        $branch = trim($result->output());
+
+        return $result->successful() && $branch !== '' ? $branch : 'unknown';
     }
 }

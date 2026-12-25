@@ -1,46 +1,8 @@
-import { createSSRApp, h, type DefineComponent } from 'vue';
+import { createSSRApp, defineAsyncComponent, h, type DefineComponent } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { ZiggyVue } from 'ziggy-js';
-import Echo from 'laravel-echo';
-import Pusher from 'pusher-js';
 import ExtensionSlot from '@/components/Core/ExtensionSlot.vue';
-
-// ── Laravel Echo (Reverb) ─────────────────────────────────────────────────────
-//
-// Optional. Reverb needs a websocket server the owner has to run themselves,
-// and there are no credentials at all before installation — so without a key
-// we leave window.Echo undefined rather than letting Pusher throw on every
-// page. Every consumer already treats Echo as possibly-absent and degrades to
-// no live updates.
-
-const reverbKey = import.meta.env.VITE_REVERB_APP_KEY;
-
-if (reverbKey) {
-    const reverbScheme = import.meta.env.VITE_REVERB_SCHEME ?? window.location.protocol.replace(':', '');
-    const reverbHost = import.meta.env.VITE_REVERB_HOST || window.location.hostname;
-    const forceTLS = reverbScheme === 'https';
-    const sameOrigin = reverbHost === window.location.hostname;
-    const defaultPort = forceTLS ? 443 : 80;
-    // DDEV may expose its TLS router on a non-standard host port (for example
-    // 33001). When Reverb is proxied through the app host, follow the page's
-    // actual origin instead of forcing the env's production-default port 443.
-    const reverbPort = sameOrigin
-        ? Number(window.location.port || defaultPort)
-        : Number(import.meta.env.VITE_REVERB_PORT || defaultPort);
-
-    (window as unknown as Record<string, unknown>).Pusher = Pusher;
-    (window as unknown as Record<string, unknown>).Echo = new Echo({
-        broadcaster: 'reverb',
-        key: reverbKey,
-        wsHost: reverbHost,
-        wsPort: reverbPort,
-        wssPort: reverbPort,
-        forceTLS,
-        enabledTransports: ['ws', 'wss'],
-        disableStats: true,
-    });
-}
 
 // ── Theme resolution ──────────────────────────────────────────────────────────
 //
@@ -110,15 +72,15 @@ function resolvePage(name: string): Promise<DefineComponent> {
 
 // ── Extension slot components ─────────────────────────────────────────────────
 //
-// Extensions place Vue components in:
+// Extensions place top-level slot components in:
 //   extensions/{vendor}/{name}/resources/js/components/{ComponentName}.vue
 //
-// Naming convention: vendor-prefixed to avoid collisions across extensions.
-//   e.g. HybridcoreStoreProductCard, HybridcoreBansBanWidget
+// Registered lazily via defineAsyncComponent so heavy extension components
+// (e.g. CodeMirror-based editors) are never bundled into the main entrypoint
+// and only download on pages whose slots actually mount them.
 
 const extensionComponents = import.meta.glob<{ default: DefineComponent }>(
-    '../../extensions/*/*/resources/js/components/**/*.vue',
-    { eager: true },
+    '../../extensions/*/*/resources/js/components/*.vue',
 );
 
 // ── App bootstrap ─────────────────────────────────────────────────────────────
@@ -141,12 +103,12 @@ createInertiaApp({
 
         app.component('ExtensionSlot', ExtensionSlot);
 
-        Object.entries(extensionComponents).forEach(([path, mod]) => {
+        for (const [path, loader] of Object.entries(extensionComponents)) {
             const name = path.split('/').pop()?.replace('.vue', '');
-            if (name && mod.default) {
-                app.component(name, mod.default);
+            if (name) {
+                app.component(name, defineAsyncComponent(loader));
             }
-        });
+        }
 
         app.mount(el);
     },

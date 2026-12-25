@@ -44,6 +44,7 @@ class Media extends Model
         return $this->thumb_path ? Storage::disk('public')->url($this->thumb_path) : $this->url;
     }
 
+    /** @return BelongsTo<User, $this> */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');

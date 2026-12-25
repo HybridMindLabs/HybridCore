@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Http\Middleware\CheckIpBan;
 use App\Traits\LogsActivity;
+use Database\Factories\IpBanFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +38,7 @@ use Illuminate\Support\Carbon;
  */
 class IpBan extends Model
 {
+    /** @use HasFactory<IpBanFactory> */
     use HasFactory, LogsActivity;
 
     protected $fillable = ['ip', 'reason', 'banned_by', 'expires_at'];
@@ -44,11 +47,22 @@ class IpBan extends Model
         'expires_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => CheckIpBan::clearCache());
+        static::deleted(static fn () => CheckIpBan::clearCache());
+    }
+
+    /** @return BelongsTo<User, $this> */
     public function bannedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'banned_by');
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));

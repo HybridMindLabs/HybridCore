@@ -1,4 +1,4 @@
-import { watch } from 'vue';
+import { onMounted, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { useToast } from '@/composables/useToast';
 
@@ -6,12 +6,13 @@ export function useFlashToast() {
     const page = usePage<{ flash?: { success?: string | null; error?: string | null } }>();
     const { toast } = useToast();
 
-    watch(
-        () => page.props.flash,
-        (flash) => {
-            if (flash?.success) toast(flash.success, 'success');
-            if (flash?.error)   toast(flash.error,   'error');
-        },
-        { immediate: true, deep: true },
-    );
+    function showFlash(flash: { success?: string | null; error?: string | null } | undefined) {
+        if (flash?.success) toast(flash.success, 'success');
+        if (flash?.error) toast(flash.error, 'error');
+    }
+
+    onMounted(() => {
+        showFlash(page.props.flash);
+        watch(() => page.props.flash, showFlash, { deep: true });
+    });
 }

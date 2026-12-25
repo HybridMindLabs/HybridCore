@@ -80,17 +80,18 @@ class LoginController extends Controller
             ]);
         }
 
-        $this->security->recordLogin($user, $request);
+        $request->session()->regenerate();
 
         if ($user->hasTwoFactorEnabled()) {
             $request->session()->put('2fa_user_id', $user->id);
             $request->session()->put('2fa_admin_login', true);
+            $request->session()->put('2fa_remember', $remember);
             Auth::logout();
 
             return redirect()->route('auth.2fa.challenge');
         }
 
-        $request->session()->regenerate();
+        $this->security->recordLogin($user, $request);
 
         return redirect()->intended(route('admin.dashboard'));
     }

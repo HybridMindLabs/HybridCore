@@ -1,4 +1,4 @@
-import { createSSRApp, h, type DefineComponent } from 'vue';
+import { createSSRApp, defineAsyncComponent, h, type DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import { createInertiaApp } from '@inertiajs/vue3';
 import createServer from '@inertiajs/vue3/server';
@@ -29,8 +29,7 @@ const extensionPages = import.meta.glob<DefineComponent>(
 );
 
 const extensionComponents = import.meta.glob<{ default: DefineComponent }>(
-    '../../extensions/*/*/resources/js/components/**/*.vue',
-    { eager: true },
+    '../../extensions/*/*/resources/js/components/*.vue',
 );
 
 type PageProps = {
@@ -94,12 +93,12 @@ createServer((page) => {
 
             app.component('ExtensionSlot', ExtensionSlot);
 
-            Object.entries(extensionComponents).forEach(([path, mod]) => {
+            for (const [path, loader] of Object.entries(extensionComponents)) {
                 const name = path.split('/').pop()?.replace('.vue', '');
-                if (name && mod.default) {
-                    app.component(name, mod.default);
+                if (name) {
+                    app.component(name, defineAsyncComponent(loader));
                 }
-            });
+            }
 
             return app;
         },

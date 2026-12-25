@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\WebauthnCredential;
 use App\Services\AchievementService;
+use App\Services\Auth\LoginSecurityService;
+use App\Services\Extensions\Registries\HookRegistry;
 use App\Services\TwoFactorPolicy;
+use App\Support\Hooks;
 use BaconQrCode\Renderer\Color\Rgb;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -18,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +36,7 @@ class TwoFactorController extends Controller
         private readonly Google2FA $google2fa,
         private readonly AchievementService $achievements,
         private readonly TwoFactorPolicy $twoFactorPolicy,
+        private readonly LoginSecurityService $security,
     ) {}
 
     /** Generate a new secret + QR and return to the frontend (not saved yet). */
@@ -165,35 +170,57 @@ class TwoFactorController extends Controller
         $raw = $request->string('code')->replace(' ', '')->toString();
         $code = str_replace('-', '', $raw);
 
-        // Try TOTP code
+        // Try TOTP code (with 60s replay protection)
         if ($user->two_factor_secret !== null && strlen($code) === 6 && $this->google2fa->verifyKey($user->two_factor_secret, $code)) {
-            $request->session()->forget(['2fa_user_id', '2fa_admin_login']);
-            Auth::login($user, $request->session()->get('2fa_remember', false));
+            $replayKey = 'totp_used:'.$user->id.':'.hash('sha256', $code);
+            if (! Cache::add($replayKey, 1, 60)) {
+                return back()->withErrors(['code' => __('account.2fa_challenge_invalid')]);
+            }
 
-            // The session id was handed out before the second factor was
-            // proven, so it gets replaced on the way in rather than carried
-            // over into the authenticated session.
-            $request->session()->regenerate();
-            $request->session()->put('2fa_verified', true);
-
-            return redirect()->intended($destination);
+            return $this->completeChallengeLogin($request, $user, $destination, $isAdminLogin);
         }
 
-        // Try recovery code
+        // Try recovery code (constant-time comparison)
         $codes = $user->two_factor_recovery_codes ?? [];
-        if (in_array($raw, $codes, true)) {
-            $user->update([
-                'two_factor_recovery_codes' => array_values(array_filter($codes, fn ($c) => $c !== $raw)),
-            ]);
-            $request->session()->forget(['2fa_user_id', '2fa_admin_login']);
-            Auth::login($user);
-            $request->session()->regenerate();
-            $request->session()->put('2fa_verified', true);
+        $matchedIndex = null;
+        foreach ($codes as $idx => $candidate) {
+            if (is_string($candidate) && hash_equals($candidate, $raw)) {
+                $matchedIndex = $idx;
+                break;
+            }
+        }
 
-            return redirect()->intended($destination);
+        if ($matchedIndex !== null) {
+            unset($codes[$matchedIndex]);
+            $user->update([
+                'two_factor_recovery_codes' => array_values($codes),
+            ]);
+
+            return $this->completeChallengeLogin($request, $user, $destination, $isAdminLogin);
         }
 
         return back()->withErrors(['code' => __('account.2fa_challenge_invalid')]);
+    }
+
+    private function completeChallengeLogin(Request $request, User $user, string $destination, bool $isAdminLogin): RedirectResponse
+    {
+        $remember = (bool) $request->session()->pull('2fa_remember', false);
+        $request->session()->forget(['2fa_user_id', '2fa_admin_login', 'webauthn_challenge']);
+
+        Auth::login($user, $remember);
+
+        // The session id was handed out before the second factor was
+        // proven, so it gets replaced on the way in rather than carried
+        // over into the authenticated session.
+        $request->session()->regenerate();
+        $request->session()->put('2fa_verified', true);
+
+        $this->security->recordLogin($user, $request);
+        if (! $isAdminLogin) {
+            app(HookRegistry::class)->fire(Hooks::USER_LOGIN, $user);
+        }
+
+        return redirect()->intended($destination);
     }
 
     // ── WebAuthn / passkeys — a phishing-resistant alternative second factor
@@ -241,7 +268,7 @@ class TwoFactorController extends Controller
             'attestationObject' => ['required', 'string'],
         ]);
 
-        $challenge = $request->session()->get('webauthn_challenge');
+        $challenge = $request->session()->pull('webauthn_challenge');
 
         if (! $challenge) {
             return response()->json(['message' => __('account.2fa_network_error')], 422);
@@ -266,7 +293,6 @@ class TwoFactorController extends Controller
             'sign_counter' => $result->signatureCounter ?? 0,
         ]);
 
-        $request->session()->forget('webauthn_challenge');
         $this->twoFactorPolicy->resetClock($user);
         $this->achievements->check($user);
 
@@ -320,7 +346,7 @@ class TwoFactorController extends Controller
             'signature' => ['required', 'string'],
         ]);
 
-        $challenge = $request->session()->get('webauthn_challenge');
+        $challenge = $request->session()->pull('webauthn_challenge');
         $credential = WebauthnCredential::where('credential_id', $data['id'])->where('user_id', $userId)->first();
 
         if (! $challenge || ! $credential) {
@@ -352,14 +378,9 @@ class TwoFactorController extends Controller
         ]);
 
         $user = User::findOrFail($userId);
-        $isAdminLogin = $request->session()->get('2fa_admin_login', false);
+        $isAdminLogin = (bool) $request->session()->get('2fa_admin_login', false);
         $destination = $isAdminLogin ? route('admin.dashboard') : route('account.index');
 
-        $request->session()->forget(['2fa_user_id', '2fa_admin_login', 'webauthn_challenge']);
-        Auth::login($user, $request->session()->get('2fa_remember', false));
-        $request->session()->regenerate();
-        $request->session()->put('2fa_verified', true);
-
-        return redirect()->intended($destination);
+        return $this->completeChallengeLogin($request, $user, $destination, $isAdminLogin);
     }
 }

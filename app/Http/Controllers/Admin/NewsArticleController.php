@@ -193,6 +193,7 @@ class NewsArticleController extends Controller
         return mb_substr(trim($plain), 0, 160);
     }
 
+    /** @return array<string, mixed> */
     private function validated(Request $request, ?NewsArticle $article = null): array
     {
         return $request->validate([
@@ -228,6 +229,10 @@ class NewsArticleController extends Controller
         return $slug;
     }
 
+    /**
+     * @param  array<int, string>  $tags
+     * @return array<int, int>
+     */
     private function resolveTags(array $tags): array
     {
         return collect($tags)->map(function (string $nameOrId) {

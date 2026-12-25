@@ -23,7 +23,7 @@ class UpdateProfileRequest extends FormRequest
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'bio' => ['nullable', 'string', 'max:500'],
             'location' => ['nullable', 'string', 'max:100'],
-            'website' => ['nullable', 'url', 'max:255'],
+            'website' => ['nullable', 'url:http,https', 'max:255'],
             'profile_privacy' => ['required', 'in:public,members,private'],
         ];
 
@@ -46,7 +46,7 @@ class UpdateProfileRequest extends FormRequest
                 return;
             }
 
-            if (! $this->user()->canChangUsername()) {
+            if (! $this->user()->canChangeUsername()) {
                 $validator->errors()->add('username', __('account.username_cooldown', [
                     'date' => $this->user()->username_changed_at
                         ->addDays((int) app(SettingsService::class)->get('username_change_cooldown_days', 30))

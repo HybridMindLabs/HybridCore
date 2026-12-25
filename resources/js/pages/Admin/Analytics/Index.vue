@@ -210,8 +210,17 @@ function rebuildAll() {
         deviceChart?.destroy(); deviceChart = mkChart(deviceRef.value, deviceOptions());
     }
 }
-onMounted(async () => { await loadHC(); rebuildAll(); });
-onUnmounted(() => { trendChart?.destroy(); deviceChart?.destroy(); });
+let alive = true;
+onMounted(async () => {
+    await loadHC();
+    if (!alive) return;
+    rebuildAll();
+});
+onUnmounted(() => {
+    alive = false;
+    trendChart?.destroy();
+    deviceChart?.destroy();
+});
 watch(dark, () => rebuildAll());
 </script>
 

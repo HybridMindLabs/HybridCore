@@ -32,7 +32,7 @@ return [
         'paypal' => [
             'name' => 'PayPal',
             'driver' => 'paypal',
-            'enabled' => env('PAYMENTS_PAYPAL_ENABLED', true),
+            'enabled' => env('PAYMENTS_PAYPAL_ENABLED', false),
             'client_id' => env('PAYPAL_CLIENT_ID'),
             'client_secret' => env('PAYPAL_CLIENT_SECRET'),
             'mode' => env('PAYPAL_MODE', 'sandbox'),
@@ -41,7 +41,7 @@ return [
         'crypto' => [
             'name' => 'Cryptocurrency',
             'driver' => 'crypto',
-            'enabled' => env('PAYMENTS_CRYPTO_ENABLED', true),
+            'enabled' => env('PAYMENTS_CRYPTO_ENABLED', false),
             'provider' => env('CRYPTO_PROVIDER', 'coinbase'),
             'api_key' => env('CRYPTO_API_KEY'),
             'webhook_secret' => env('CRYPTO_WEBHOOK_SECRET'),
@@ -49,7 +49,7 @@ return [
         'revolut' => [
             'name' => 'Revolut Pay',
             'driver' => 'revolut',
-            'enabled' => env('PAYMENTS_REVOLUT_ENABLED', true),
+            'enabled' => env('PAYMENTS_REVOLUT_ENABLED', false),
             'secret_key' => env('REVOLUT_SECRET_KEY'),
             'webhook_secret' => env('REVOLUT_WEBHOOK_SECRET'),
             'mode' => env('REVOLUT_MODE', 'sandbox'),

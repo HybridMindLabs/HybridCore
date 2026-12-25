@@ -8,7 +8,6 @@ use App\Services\Payments\Contracts\PaymentGateway;
 use App\Services\Payments\Contracts\PaymentWebhookEvent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 
 class CryptoGateway implements PaymentGateway
 {
@@ -18,46 +17,45 @@ class CryptoGateway implements PaymentGateway
     public function createCheckout(Payment $payment, string $successUrl, string $cancelUrl): string
     {
         $apiKey = $this->config['api_key'] ?? null;
-        $amount = number_format($payment->amount / 100, 2, '.', '');
-
-        // If Coinbase Commerce / Cryptomus API is configured
-        if ($apiKey) {
-            $res = Http::withHeaders([
-                'X-CC-Api-Key' => $apiKey,
-                'X-CC-Version' => '2018-03-22',
-            ])->post('https://api.commerce.coinbase.com/charges', [
-                'name' => class_basename($payment->payable_type).' #'.$payment->payable_id,
-                'description' => 'Payment for order #'.$payment->id,
-                'pricing_type' => 'fixed_price',
-                'local_price' => [
-                    'amount' => $amount,
-                    'currency' => strtoupper($payment->currency),
-                ],
-                'metadata' => [
-                    'payment_id' => $payment->id,
-                ],
-                'redirect_url' => $successUrl,
-                'cancel_url' => $cancelUrl,
-            ]);
-
-            if ($res->successful()) {
-                $charge = $res->json('data', []);
-                $code = $charge['code'] ?? null;
-                $hostedUrl = $charge['hosted_url'] ?? null;
-
-                if ($code && $hostedUrl) {
-                    $payment->forceFill(['external_id' => $code])->save();
-
-                    return $hostedUrl;
-                }
-            }
+        if (! $apiKey) {
+            throw new \RuntimeException('Cryptocurrency gateway credentials are not configured.');
         }
 
-        // Demo / Fallback URL if crypto gateway keys not yet set
-        $mockId = 'CRYPTO_'.Str::upper(Str::random(16));
-        $payment->forceFill(['external_id' => $mockId])->save();
+        $amount = number_format($payment->amount / 100, 2, '.', '');
 
-        return $successUrl.(str_contains($successUrl, '?') ? '&' : '?').'gateway=crypto&charge='.$mockId;
+        $res = Http::withHeaders([
+            'X-CC-Api-Key' => $apiKey,
+            'X-CC-Version' => '2018-03-22',
+        ])->post('https://api.commerce.coinbase.com/charges', [
+            'name' => class_basename($payment->payable_type).' #'.$payment->payable_id,
+            'description' => 'Payment for order #'.$payment->id,
+            'pricing_type' => 'fixed_price',
+            'local_price' => [
+                'amount' => $amount,
+                'currency' => strtoupper($payment->currency),
+            ],
+            'metadata' => [
+                'payment_id' => $payment->id,
+            ],
+            'redirect_url' => $successUrl,
+            'cancel_url' => $cancelUrl,
+        ]);
+
+        if (! $res->successful()) {
+            throw new \RuntimeException('Cryptocurrency checkout creation failed (HTTP '.$res->status().').');
+        }
+
+        $charge = $res->json('data', []);
+        $code = $charge['code'] ?? null;
+        $hostedUrl = $charge['hosted_url'] ?? null;
+
+        if (! $code || ! $hostedUrl) {
+            throw new \RuntimeException('Cryptocurrency gateway did not return a charge code and hosted URL.');
+        }
+
+        $payment->forceFill(['external_id' => $code])->save();
+
+        return (string) $hostedUrl;
     }
 
     public function createSubscriptionCheckout(Subscription $subscription, string $successUrl, string $cancelUrl): string
@@ -67,6 +65,18 @@ class CryptoGateway implements PaymentGateway
 
     public function parseWebhook(Request $request): ?PaymentWebhookEvent
     {
+        $secret = $this->config['webhook_secret'] ?? null;
+        $signature = $request->header('X-CC-Webhook-Signature');
+
+        if (empty($secret) || ! is_string($signature) || $signature === '') {
+            return null;
+        }
+
+        $expected = hash_hmac('sha256', $request->getContent(), $secret);
+        if (! hash_equals($expected, $signature)) {
+            return null;
+        }
+
         $payload = $request->all();
         $event = $payload['event'] ?? [];
         $type = $event['type'] ?? '';

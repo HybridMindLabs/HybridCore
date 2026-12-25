@@ -14,6 +14,7 @@ use App\Services\SettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -159,49 +160,67 @@ class BackupController extends Controller
 
         $restored = [];
 
-        // Restore settings (skip sensitive)
-        if (! empty($data['data']['settings']) && is_array($data['data']['settings'])) {
-            foreach ($data['data']['settings'] as $key => $value) {
-                if (! $this->isSensitiveKey((string) $key)) {
-                    Setting::updateOrCreate(['key' => $key], ['value' => $value]);
-                }
-            }
-            $restored[] = 'settings';
-        }
-
-        // Restore pages
-        if (! empty($data['data']['content']['pages']) && is_array($data['data']['content']['pages'])) {
-            foreach ($data['data']['content']['pages'] as $page) {
-                if (! is_array($page) || empty($page['slug'])) {
-                    continue;
-                }
-                Page::updateOrCreate(
-                    ['slug' => $page['slug']],
-                    collect($page)->only(['title', 'body', 'blocks', 'format', 'layout', 'status', 'seo_title', 'seo_description', 'published_at'])->toArray()
-                );
-            }
-            $restored[] = 'pages';
-        }
-
-        // Restore menus
-        if (! empty($data['data']['content']['menus']) && is_array($data['data']['content']['menus'])) {
-            foreach ($data['data']['content']['menus'] as $menuData) {
-                if (! is_array($menuData) || empty($menuData['slug'])) {
-                    continue;
-                }
-                $menu = Menu::updateOrCreate(
-                    ['slug' => $menuData['slug']],
-                    collect($menuData)->only(['name', 'location'])->toArray()
-                );
-                if (! empty($menuData['items']) && is_array($menuData['items'])) {
-                    $menu->items()->delete();
-                    foreach ($menuData['items'] as $item) {
-                        $menu->items()->create($item);
+        DB::transaction(function () use ($data, &$restored): void {
+            // Restore settings (skip sensitive) via SettingsService so cache invalidates
+            if (! empty($data['data']['settings']) && is_array($data['data']['settings'])) {
+                $safeSettings = [];
+                foreach ($data['data']['settings'] as $key => $value) {
+                    if (is_string($key) && ! $this->isSensitiveKey($key) && ! $this->settings->isSecret($key) && (is_scalar($value) || $value === null)) {
+                        $safeSettings[$key] = (string) ($value ?? '');
                     }
                 }
+                if ($safeSettings !== []) {
+                    $this->settings->setMany($safeSettings);
+                }
+                $restored[] = 'settings';
             }
-            $restored[] = 'menus';
-        }
+
+            // Restore pages
+            if (! empty($data['data']['content']['pages']) && is_array($data['data']['content']['pages'])) {
+                foreach ($data['data']['content']['pages'] as $page) {
+                    if (! is_array($page) || empty($page['slug'])) {
+                        continue;
+                    }
+                    Page::updateOrCreate(
+                        ['slug' => $page['slug']],
+                        collect($page)->only(['title', 'body', 'blocks', 'format', 'layout', 'status', 'seo_title', 'seo_description', 'published_at'])->toArray()
+                    );
+                }
+                $restored[] = 'pages';
+            }
+
+            // Restore menus (explicitly allowlist menu item fields and validate URLs)
+            if (! empty($data['data']['content']['menus']) && is_array($data['data']['content']['menus'])) {
+                foreach ($data['data']['content']['menus'] as $menuData) {
+                    if (! is_array($menuData) || empty($menuData['slug'])) {
+                        continue;
+                    }
+                    $menu = Menu::updateOrCreate(
+                        ['slug' => $menuData['slug']],
+                        collect($menuData)->only(['name', 'location'])->toArray()
+                    );
+                    if (! empty($menuData['items']) && is_array($menuData['items'])) {
+                        $menu->items()->delete();
+                        foreach ($menuData['items'] as $item) {
+                            if (! is_array($item) || ! is_string($item['label'] ?? null) || ! is_string($item['url'] ?? null)) {
+                                continue;
+                            }
+                            if (preg_match('#^(https?://|/|\#)#i', $item['url']) !== 1) {
+                                continue;
+                            }
+                            $target = in_array($item['target'] ?? '_self', ['_self', '_blank'], true) ? ($item['target'] ?? '_self') : '_self';
+                            $menu->items()->create([
+                                'label' => mb_substr($item['label'], 0, 255),
+                                'url' => mb_substr($item['url'], 0, 500),
+                                'target' => $target,
+                                'sort' => (int) ($item['sort'] ?? 0),
+                            ]);
+                        }
+                    }
+                }
+                $restored[] = 'menus';
+            }
+        });
 
         $this->activity->log('backup.restored', 'Restored backup: '.implode(', ', $restored));
 
@@ -256,6 +275,7 @@ class BackupController extends Controller
 
     // --- Helpers ---
 
+    /** @return array<string, mixed> */
     private function buildFullBackup(): array
     {
         $settings = Setting::all()
@@ -266,7 +286,7 @@ class BackupController extends Controller
         return [
             'exported_at' => now()->toIso8601String(),
             'type' => 'full',
-            'version' => config('app.version', '1.0.0'),
+            'version' => UpdateController::VERSION,
             'data' => [
                 'settings' => $settings,
                 'extensions' => Extension::all(['name', 'slug', 'version', 'author', 'type', 'enabled', 'path'])->toArray(),

@@ -38,6 +38,7 @@ class NewsArticleView extends Model
         return ['viewed_at' => 'datetime'];
     }
 
+    /** @return BelongsTo<NewsArticle, $this> */
     public function article(): BelongsTo
     {
         return $this->belongsTo(NewsArticle::class, 'article_id');

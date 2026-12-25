@@ -6,22 +6,37 @@ use App\Models\IpBan;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 
 class CheckIpBan
 {
+    public const CACHE_KEY = 'security.active_ip_bans';
+
+    public static function clearCache(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
+
     public function handle(Request $request, Closure $next): mixed
     {
         if (! $this->isExemptAdminSession($request)) {
             try {
                 $ip = $request->ip();
-                $ban = IpBan::active()->get()->first(function (IpBan $ban) use ($ip): bool {
-                    return str_contains($ban->ip, '/') ? $this->ipInCidr($ip, $ban->ip) : $ban->ip === $ip;
-                });
-                if ($ban) {
-                    return $request->header('X-Inertia')
-                        ? Inertia::location(url('/'))
-                        : response()->view('errors.ip-banned', ['reason' => $ban->reason], 403);
+                if ($ip !== null) {
+                    $ban = $this->findActiveBan($ip);
+                    if ($ban !== null) {
+                        if ($request->expectsJson() || $request->is('api/*')) {
+                            return response()->json([
+                                'message' => 'Your IP address is banned.',
+                                'reason' => $ban['reason'],
+                            ], 403);
+                        }
+
+                        return $request->header('X-Inertia')
+                            ? Inertia::location(url('/'))
+                            : response()->view('errors.ip-banned', ['reason' => $ban['reason']], 403);
+                    }
                 }
             } catch (QueryException) {
                 // table may not exist yet (installer / fresh migration)
@@ -29,6 +44,26 @@ class CheckIpBan
         }
 
         return $next($request);
+    }
+
+    /** @return array{ip: string, reason: ?string}|null */
+    private function findActiveBan(string $ip): ?array
+    {
+        /** @var list<array{ip: string, reason: ?string}> $bans */
+        $bans = Cache::remember(self::CACHE_KEY, 300, static function (): array {
+            return IpBan::active()
+                ->get(['ip', 'reason'])
+                ->map(static fn (IpBan $b): array => ['ip' => $b->ip, 'reason' => $b->reason])
+                ->all();
+        });
+
+        foreach ($bans as $ban) {
+            if (str_contains($ban['ip'], '/') ? $this->ipInCidr($ip, $ban['ip']) : $ban['ip'] === $ip) {
+                return $ban;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -45,14 +80,37 @@ class CheckIpBan
 
     private function ipInCidr(string $ip, string $cidr): bool
     {
-        [$subnet, $bits] = explode('/', $cidr, 2);
-        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) || ! filter_var($subnet, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        [$subnet, $bitsStr] = explode('/', $cidr, 2);
+        if (! ctype_digit($bitsStr)) {
             return false;
         }
-        $ip = ip2long($ip);
-        $subnet = ip2long($subnet);
-        $mask = $bits >= 32 ? -1 : ~((1 << (32 - (int) $bits)) - 1);
 
-        return ($ip & $mask) === ($subnet & $mask);
+        $ipBin = @inet_pton($ip);
+        $subnetBin = @inet_pton($subnet);
+        if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+            return false;
+        }
+
+        $maxBits = strlen($ipBin) * 8;
+        $bits = (int) $bitsStr;
+        if ($bits < 0 || $bits > $maxBits) {
+            return false;
+        }
+
+        $fullBytes = intdiv($bits, 8);
+        $remBits = $bits % 8;
+
+        if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+            return false;
+        }
+
+        if ($remBits > 0) {
+            $mask = (0xFF << (8 - $remBits)) & 0xFF;
+            if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

@@ -5,6 +5,7 @@ import PublicLayout from '@/layouts/PublicLayout.vue';
 import Breadcrumb from '@/components/UI/Breadcrumb.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import { useReadingProgress } from '@/composables/useReadingProgress';
 import { ArrowRight, ArrowUp, Clock, Cookie, FileText, History, List, Scale, Shield } from '@lucide/vue';
 
 interface TocEntry { id: string; text: string; level: number }
@@ -81,36 +82,8 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 
 // ── Reading progress + back to top ──────────────────────────────────────
-// Same treatment as News/Show.vue: this is exactly the long-form content
-// type that benefits most, and it previously had neither.
-const readingProgress = ref(0);
-const showBackToTop = ref(false);
 const bodyEl = ref<HTMLElement | null>(null);
-
-function updateProgress() {
-    const el = bodyEl.value;
-    if (!el) return;
-
-    const start = el.offsetTop;
-    const scrollable = el.offsetHeight - window.innerHeight;
-
-    if (scrollable <= 0) {
-        readingProgress.value = window.scrollY > start ? 100 : 0;
-    } else {
-        const passed = window.scrollY - start;
-        readingProgress.value = Math.min(100, Math.max(0, Math.round((passed / scrollable) * 100)));
-    }
-
-    showBackToTop.value = window.scrollY > window.innerHeight;
-}
-
-onMounted(() => window.addEventListener('scroll', updateProgress, { passive: true }));
-onBeforeUnmount(() => window.removeEventListener('scroll', updateProgress));
-
-function backToTop() {
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
-}
+const { readingProgress, showBackToTop, backToTop } = useReadingProgress(bodyEl);
 </script>
 
 <template>

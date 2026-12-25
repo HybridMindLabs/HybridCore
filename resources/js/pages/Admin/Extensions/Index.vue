@@ -340,7 +340,15 @@ function typeConf(type: string) {
         </div>
 
         <!-- Import preview modal -->
-        <div v-if="preview" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" @click.self="cancelImport">
+        <div
+            v-if="preview"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import extension preview"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+            @click.self="cancelImport"
+            @keydown.escape="cancelImport"
+        >
             <div class="w-full max-w-lg bg-admin-surface border border-zinc-800/70 rounded-2xl overflow-hidden shadow-2xl">
                 <div class="px-5 py-4 border-b border-zinc-800/60 bg-admin-elevated">
                     <h2 class="text-sm font-bold text-zinc-100">Review before installing</h2>

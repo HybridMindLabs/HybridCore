@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
 import { CornerDownLeft, CreditCard, FileText, Loader2, Newspaper, Search, Server, Users } from '@lucide/vue';
-import { computed, nextTick, ref, watch, type Component } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch, type Component } from 'vue';
 import { useAdminSearch } from '@/composables/useAdminSearch';
 
 type Group = 'pages' | 'users' | 'servers' | 'articles' | 'payments';
@@ -65,9 +65,15 @@ const grouped = computed(() => GROUPS
     .filter((g) => g.items.length > 0));
 
 const flat = computed(() => grouped.value.flatMap((g) => g.items));
+const indexMap = computed(() => new Map(flat.value.map((item, idx) => [item.key, idx])));
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
+
+onUnmounted(() => {
+    if (timer) clearTimeout(timer);
+    controller?.abort();
+});
 
 async function fetchRemote() {
     controller?.abort();
@@ -133,7 +139,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function indexOf(result: Result): number {
-    return flat.value.indexOf(result);
+    return indexMap.value.get(result.key) ?? -1;
 }
 
 function filterLabel(f: 'all' | Group): string {

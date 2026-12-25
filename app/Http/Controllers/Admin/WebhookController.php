@@ -8,6 +8,7 @@ use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
 use App\Services\ActivityLogService;
 use App\Services\Extensions\Registries\WebhookEventRegistry;
+use App\Support\HostSafety;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -66,11 +67,21 @@ class WebhookController extends Controller
         ];
     }
 
+    /** @return array<string, mixed> */
     private function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'url' => ['required', 'url', 'max:500'],
+            'url' => [
+                'required',
+                'url:http,https',
+                'max:500',
+                static function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! is_string($value) || ! HostSafety::isSafePublicUrl($value)) {
+                        $fail('The webhook URL must point to a public HTTP(S) host.');
+                    }
+                },
+            ],
             'events' => ['required', 'array', 'min:1'],
             'events.*' => ['string', 'in:'.implode(',', array_keys($this->availableEvents()))],
         ];

@@ -7,6 +7,7 @@ import { useDesktopNotifications } from '@/composables/useDesktopNotifications';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
 import { csrfHeaders } from '@/lib/csrf';
+import { getEcho } from '@/lib/echo';
 
 /** The bell: unread count (live over Reverb), the latest few and "mark all read". */
 const props = defineProps<{ userId: number | null }>();
@@ -83,16 +84,19 @@ function label(n: RecentNotif): string {
     return (n.data.message as string | undefined) ?? (n.data.preview as string | undefined) ?? t('navigation.new_notification');
 }
 
-// Real-time count over Reverb, when Echo is loaded.
-type Echo = { private: (channel: string) => { listen: (event: string, cb: (payload: RecentNotif) => void) => void }; leave: (channel: string) => void };
-const echo = (): Echo | null => (typeof window !== 'undefined' ? ((window as unknown as { Echo?: Echo }).Echo ?? null) : null);
+// Real-time count over Reverb, loaded lazily when Echo is configured.
 const channel = computed(() => `App.Models.User.${props.userId}`);
+let alive = true;
+let activeChannel: string | null = null;
 
-onMounted(() => {
+onMounted(async () => {
     fetchUnread();
 
     if (props.userId) {
-        echo()?.private(channel.value).listen('.notification.created', (payload) => {
+        const echo = await getEcho();
+        if (!alive || !echo) return;
+        activeChannel = channel.value;
+        echo.private(activeChannel).listen('.notification.created', (payload: RecentNotif) => {
             unreadCount.value++;
             notifyFromData(payload.data ?? {});
             recent.value = [payload, ...recent.value].slice(0, 8);
@@ -101,7 +105,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    if (props.userId) echo()?.leave(channel.value);
+    alive = false;
+    if (activeChannel && window.Echo) {
+        window.Echo.private(activeChannel).stopListening('.notification.created');
+    }
 });
 </script>
 

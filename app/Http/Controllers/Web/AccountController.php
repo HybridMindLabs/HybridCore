@@ -22,7 +22,6 @@ use App\Services\Media\AvatarService;
 use App\Services\Media\BannerService;
 use App\Services\SettingsService;
 use App\Support\Hooks;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,9 +43,10 @@ class AccountController extends Controller
 
     public function index(Request $request): Response
     {
-        $user = $request->user()->load('achievements');
+        $user = $request->user()->load('achievements', 'webauthnCredentials', 'connectedAccounts');
         // Resolved rather than newed up so its own dependencies get injected.
         $sessionCtrl = app(SessionController::class);
+        $twoFactorEnabled = $user->hasTwoFactorEnabled();
 
         return Inertia::render('Account/Index', [
             'account' => [
@@ -66,8 +66,8 @@ class AccountController extends Controller
                 'verified' => $user->hasVerifiedEmail(),
                 'created_at' => $user->created_at->toFormattedDateString(),
                 'last_login_at' => $user->last_login_at?->diffForHumans(),
-                'two_factor_enabled' => $user->hasTwoFactorEnabled(),
-                'two_factor_recovery_codes' => $user->hasTwoFactorEnabled()
+                'two_factor_enabled' => $twoFactorEnabled,
+                'two_factor_recovery_codes' => $twoFactorEnabled
                     ? $user->two_factor_recovery_codes
                     : null,
                 'has_totp' => $user->two_factor_confirmed_at !== null,
@@ -78,7 +78,7 @@ class AccountController extends Controller
                         'last_used_at' => $c->last_used_at?->diffForHumans(),
                         'created_at' => $c->created_at->toFormattedDateString(),
                     ]),
-                'can_change_username' => $user->canChangUsername(),
+                'can_change_username' => $user->canChangeUsername(),
                 'username_change_available_at' => $user->username_changed_at
                     ? $user->username_changed_at->addDays(
                         (int) app(SettingsService::class)->get('username_change_cooldown_days', 30)
@@ -266,21 +266,6 @@ class AccountController extends Controller
         ]);
     }
 
-    public function toggleFavorite(Request $request, Server $server): JsonResponse
-    {
-        $user = $request->user();
-
-        if ($user->favouriteServers()->where('server_id', $server->id)->exists()) {
-            $user->favouriteServers()->detach($server->id);
-            $favorited = false;
-        } else {
-            $user->favouriteServers()->attach($server->id);
-            $favorited = true;
-        }
-
-        return response()->json(['favorited' => $favorited]);
-    }
-
     public function deleteAccount(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -301,36 +286,40 @@ class AccountController extends Controller
             throw ValidationException::withMessages(['password' => __('account.wrong_current_password')]);
         }
 
-        // Anonymize — do not hard-delete so related data keeps referential integrity
-        $user->update([
-            'name' => 'Deleted User',
-            'username' => 'deleted_'.$user->id,
-            'display_name' => null,
-            'email' => 'deleted_'.$user->id.'@deleted.invalid',
-            'password' => Hash::make(Str::random(64)),
-            'password_set_at' => null,
-            'avatar' => null,
-            'banner' => null,
-            'bio' => null,
-            'location' => null,
-            'website' => null,
-            'notification_preferences' => null,
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-            'remember_token' => Str::random(60),
-            'banned_at' => now(),
-        ]);
+        // Anonymize atomically — do not hard-delete so related data keeps referential integrity
+        DB::transaction(function () use ($user): void {
+            $user->update([
+                'name' => 'Deleted User',
+                'username' => 'deleted_'.$user->id,
+                'display_name' => null,
+                'email' => 'deleted_'.$user->id.'@deleted.invalid',
+                'password' => Hash::make(Str::random(64)),
+                'password_set_at' => null,
+                'avatar' => null,
+                'banner' => null,
+                'bio' => null,
+                'location' => null,
+                'website' => null,
+                'notification_preferences' => null,
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+                'remember_token' => Str::random(60),
+                'banned_at' => now(),
+            ]);
 
-        // The row survives for referential integrity, so the cascades on these
-        // tables never fire — they have to be cleared by hand. Each holds data
-        // that identifies the person: provider ids, IP addresses, devices.
-        $user->connectedAccounts()->delete();
-        $user->loginHistories()->delete();
+            // The row survives for referential integrity, so the cascades on these
+            // tables never fire — they have to be cleared by hand. Each holds data
+            // that identifies the person or allows re-entry.
+            $user->connectedAccounts()->delete();
+            $user->loginHistories()->delete();
+            $user->webauthnCredentials()->delete();
+            $user->tokens()->delete();
 
-        if (config('session.driver') === 'database') {
-            DB::table('sessions')->where('user_id', $user->id)->delete();
-        }
+            if (config('session.driver') === 'database') {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+        });
 
         app(AvatarService::class)->delete($user);
         app(BannerService::class)->delete($user);

@@ -102,12 +102,15 @@ function draw() {
     chart = HC.chart(chartRef.value, options());
 }
 
+let alive = true;
 onMounted(async () => {
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     HC = (await import('highcharts')).default;
+    if (!alive) return;
     draw();
 });
 onUnmounted(() => {
+    alive = false;
     observer.disconnect();
     chart?.destroy();
 });

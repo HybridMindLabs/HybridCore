@@ -220,7 +220,11 @@ class ExtensionController extends Controller
             ->with('success', "Sync complete — {$count} extension(s) discovered.");
     }
 
-    /** Build validation rules from the extension's own declared settings_schema. */
+    /**
+     * Build validation rules from the extension's own declared settings_schema.
+     *
+     * @return array<string, array<int, string>>
+     */
     private function settingsValidationRules(Extension $extension): array
     {
         $rules = [];
@@ -316,13 +320,29 @@ class ExtensionController extends Controller
         ]);
 
         $extensions = Extension::whereIn('id', $data['extension_ids'])->get();
+        $succeeded = 0;
+        $errors = [];
 
         foreach ($extensions as $extension) {
-            $data['action'] === 'enable' ? $this->manager->enable($extension) : $this->manager->disable($extension);
+            try {
+                $data['action'] === 'enable' ? $this->manager->enable($extension) : $this->manager->disable($extension);
+                $succeeded++;
+            } catch (RuntimeException $e) {
+                $errors[] = "{$extension->name}: {$e->getMessage()}";
+            }
         }
 
-        return redirect()->route('admin.extensions.index')
-            ->with('success', ucfirst($data['action']).'d '.count($extensions).' extension(s).');
+        $redirect = redirect()->route('admin.extensions.index');
+
+        if ($errors !== []) {
+            $summary = $succeeded > 0
+                ? ucfirst($data['action'])."d {$succeeded} extension(s), with errors: ".implode(' ', $errors)
+                : implode(' ', $errors);
+
+            return $redirect->with('error', $summary);
+        }
+
+        return $redirect->with('success', ucfirst($data['action'])."d {$succeeded} extension(s).");
     }
 
     public function enable(Extension $extension): RedirectResponse

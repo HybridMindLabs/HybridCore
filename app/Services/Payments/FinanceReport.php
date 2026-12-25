@@ -57,6 +57,10 @@ class FinanceReport
             ->whereBetween('created_at', [$from->copy()->subSeconds($length + 1), $from->copy()->subSecond()])
             ->sum('amount');
 
+        $topCustomerRows = $paid()->whereNotNull('user_id')->groupBy('user_id')
+            ->selectRaw('user_id as label, sum(amount) as revenue, count(*) as n')->orderByDesc('revenue')->limit(5)->get();
+        $customerUsernames = User::whereIn('id', $topCustomerRows->pluck('label')->all())->pluck('username', 'id');
+
         return [
             'currency' => $currency,
             'currencies' => $currencies->all(),
@@ -75,9 +79,8 @@ class FinanceReport
             'by_source' => $this->rows($paid()->groupBy('payable_type')->selectRaw('payable_type as label, sum(amount) as revenue, count(*) as n')->get(),
                 fn ($r) => Str::headline(class_basename($r->label))),
             'top_items' => $this->topItems($paid()),
-            'top_customers' => $this->rows($paid()->whereNotNull('user_id')->groupBy('user_id')
-                ->selectRaw('user_id as label, sum(amount) as revenue, count(*) as n')->orderByDesc('revenue')->limit(5)->get(),
-                fn ($r) => User::whereKey($r->label)->value('username') ?? 'Deleted member'),
+            'top_customers' => $this->rows($topCustomerRows,
+                fn ($r) => $customerUsernames[$r->label] ?? 'Deleted member'),
             'subscriptions' => $this->subscriptions($from, $to, $currency),
         ];
     }
@@ -85,6 +88,7 @@ class FinanceReport
     /**
      * Daily buckets for ranges up to two months, monthly beyond that.
      *
+     * @param  Builder<Payment>  $query
      * @return array<int, array{label: string, net: int, refunded: int}>
      */
     private function series(Builder $query, Carbon $from, Carbon $to): array
@@ -123,12 +127,12 @@ class FinanceReport
             ->selectRaw('payable_type, payable_id, sum(amount) as revenue, count(*) as n')
             ->orderByDesc('revenue')->limit(10)->get();
 
+        $top->load('payable');
+
         return collect($top)
             ->map(function (Payment $row) {
-                $payment = (new Payment)->forceFill(['payable_type' => $row->payable_type, 'payable_id' => $row->payable_id]);
-
                 // revenue and n are the aggregates selected above, not columns.
-                return ['name' => $payment->description(), 'revenue' => (int) $row->getAttribute('revenue'), 'count' => (int) $row->getAttribute('n')];
+                return ['name' => $row->description(), 'revenue' => (int) $row->getAttribute('revenue'), 'count' => (int) $row->getAttribute('n')];
             })
             // Two payables can share a display name (e.g. the same product re-created).
             ->groupBy('name')

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Themes\ThemeResolver;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,13 @@ class ThemeSetting extends Model
 {
     protected $fillable = ['theme_id', 'key', 'value', 'type'];
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => ThemeResolver::clearCache());
+        static::deleted(static fn () => ThemeResolver::clearCache());
+    }
+
+    /** @return BelongsTo<Theme, $this> */
     public function theme(): BelongsTo
     {
         return $this->belongsTo(Theme::class);

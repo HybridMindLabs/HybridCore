@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\EmailLogFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
  */
 class EmailLog extends Model
 {
+    /** @use HasFactory<EmailLogFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -55,6 +57,7 @@ class EmailLog extends Model
         'sent_at' => 'datetime',
     ];
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -257,7 +257,7 @@ redirect_stderr=true
 stdout_logfile=/var/www/hybridcore/storage/logs/horizon.log
 
 [program:hybridcore-reverb]
-command=php /var/www/hybridcore/artisan reverb:start --host=0.0.0.0 --port=8080
+command=php /var/www/hybridcore/artisan reverb:start --host=127.0.0.1 --port=8080
 directory=/var/www/hybridcore
 user=www-data
 autostart=true
@@ -358,6 +358,7 @@ Once `installed.lock` exists, `/install` is sealed off automatically.
 
 - **`APP_DEBUG=false`** — never expose stack traces in production
 - **Firewall** — only expose 80/443; Reverb (8080) and Redis (6379) stay local
+- **Trusted proxies** — set `TRUSTED_PROXIES` in `.env` to your reverse proxy / load balancer IP(s) or CIDR ranges (e.g. `127.0.0.1` or Cloudflare ranges) when the origin server is reachable directly, so clients cannot spoof `X-Forwarded-For` for IP bans or rate limits
 - **Backups** — schedule `mysqldump` + the `storage/app` directory; admins can
   also export from **Admin → System → Backup**
 - **Monitoring** — `/pulse` (exceptions, slow queries, 7-day retention) and

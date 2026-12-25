@@ -11,8 +11,8 @@ export default defineConfig({
     use: {
         baseURL: process.env.APP_URL ?? 'https://hybridcore.ddev.site',
         // DDEV uses a locally-trusted (mkcert) certificate that the
-        // container's chromium doesn't trust.
-        ignoreHTTPSErrors: true,
+        // container's chromium doesn't trust. Only disable TLS checks locally.
+        ignoreHTTPSErrors: !process.env.CI,
         trace: 'on-first-retry',
         screenshot: 'only-on-failure',
     },

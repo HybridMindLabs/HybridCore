@@ -16,6 +16,7 @@ abstract class TemplatedMailable extends Mailable implements ShouldQueue
 
     protected string $templateSlug;
 
+    /** @var array<string, mixed> */
     protected array $vars = [];
 
     private string $renderedSubject = '';
@@ -24,6 +25,7 @@ abstract class TemplatedMailable extends Mailable implements ShouldQueue
 
     abstract protected function templateSlug(): string;
 
+    /** @return array<string, mixed> */
     abstract protected function templateVars(): array;
 
     public function envelope(): Envelope

@@ -17,6 +17,7 @@ class NewLoginMail extends TemplatedMailable
         return 'new_login_detected';
     }
 
+    /** @return array<string, mixed> */
     protected function templateVars(): array
     {
         return [

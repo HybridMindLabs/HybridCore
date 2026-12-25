@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\WebhookDispatcher;
 use App\Traits\LogsActivity;
+use Database\Factories\WebhookEndpointFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +34,7 @@ use Illuminate\Support\Carbon;
  */
 class WebhookEndpoint extends Model
 {
+    /** @use HasFactory<WebhookEndpointFactory> */
     use HasFactory, LogsActivity;
 
     protected $fillable = [
@@ -52,11 +55,19 @@ class WebhookEndpoint extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => WebhookDispatcher::clearCache());
+        static::deleted(static fn () => WebhookDispatcher::clearCache());
+    }
+
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return HasMany<WebhookDelivery, $this> */
     public function deliveries(): HasMany
     {
         return $this->hasMany(WebhookDelivery::class);
@@ -67,6 +78,7 @@ class WebhookEndpoint extends Model
         return 'webhook';
     }
 
+    /** @return array<int, string> */
     protected static function getActivityLogIgnoredAttributes(): array
     {
         return ['last_triggered_at', 'last_status', 'last_response_code'];

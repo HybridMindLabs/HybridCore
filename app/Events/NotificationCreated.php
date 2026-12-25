@@ -12,6 +12,7 @@ class NotificationCreated implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
+    /** @param array<string, mixed> $notification */
     public function __construct(
         public readonly int $userId,
         public readonly array $notification,
@@ -27,6 +28,7 @@ class NotificationCreated implements ShouldBroadcast
         return 'notification.created';
     }
 
+    /** @return array<string, mixed> */
     public function broadcastWith(): array
     {
         return $this->notification;

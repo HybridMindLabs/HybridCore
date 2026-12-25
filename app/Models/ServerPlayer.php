@@ -36,6 +36,7 @@ class ServerPlayer extends Model
         'duration' => 'integer',
     ];
 
+    /** @return BelongsTo<ServerSnapshot, $this> */
     public function snapshot(): BelongsTo
     {
         return $this->belongsTo(ServerSnapshot::class, 'snapshot_id');

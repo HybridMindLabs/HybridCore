@@ -23,9 +23,11 @@ class AuthenticateBridgeServer
             return response()->json(['error' => 'Unauthenticated.'], 401);
         }
 
-        // Heartbeat — lets the admin see when the plugin last checked in.
-        // saveQuietly: no model events, no cache invalidation storms.
-        $server->forceFill(['bridge_last_seen_at' => now()])->saveQuietly();
+        // Heartbeat — throttled to once per 30s so 2-second game-server polls
+        // don't hammer the servers table with constant UPDATE writes.
+        if ($server->bridge_last_seen_at === null || $server->bridge_last_seen_at->lt(now()->subSeconds(30))) {
+            $server->forceFill(['bridge_last_seen_at' => now()])->saveQuietly();
+        }
 
         $request->attributes->set('bridgeServer', $server);
 

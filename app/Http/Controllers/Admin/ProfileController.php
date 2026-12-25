@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdatePasswordRequest;
 use App\Http\Requests\Admin\UpdateProfileRequest;
 use App\Services\AdminNotifier;
+use App\Services\Auth\SessionSecurityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -61,8 +62,12 @@ class ProfileController extends Controller
         $user = Auth::user();
         $data = $request->validated();
 
+        $emailChanged = $data['email'] !== $user->email;
         $user->name = $data['name'];
         $user->email = $data['email'];
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
         $user->save();
 
         return redirect()->route('admin.profile.edit')
@@ -75,7 +80,10 @@ class ProfileController extends Controller
         $data = $request->validated();
 
         $user->password = $data['password'];
+        $user->password_set_at = now();
         $user->save();
+
+        app(SessionSecurityService::class)->signOutOtherDevices($request, $user);
 
         return redirect()->route('admin.profile.edit')
             ->with('success', 'Password updated.');

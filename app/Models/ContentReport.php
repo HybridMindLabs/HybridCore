@@ -61,11 +61,13 @@ class ContentReport extends Model
         'reason', 'details', 'status', 'resolved_by',
     ];
 
+    /** @return BelongsTo<User, $this> */
     public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reporter_id');
     }
 
+    /** @return MorphTo<Model, $this> */
     public function reportable(): MorphTo
     {
         return $this->morphTo();

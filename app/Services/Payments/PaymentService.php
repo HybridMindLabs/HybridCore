@@ -7,6 +7,8 @@ use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The only thing an extension talks to. It never imports a payment SDK,
@@ -90,11 +92,30 @@ class PaymentService
      */
     public function refund(Payment $payment): void
     {
-        $this->manager->driver($payment->gateway)->refund($payment);
+        $lock = Cache::lock('payment:refund:'.$payment->id, 30);
 
-        if ($payment->status !== Payment::STATUS_REFUNDED) {
-            $payment->update(['status' => Payment::STATUS_REFUNDED]);
-            ProcessPaymentEvent::dispatch($payment->id);
+        if (! $lock->get()) {
+            throw new \RuntimeException('Refund is already in progress for this payment.');
+        }
+
+        try {
+            $fresh = Payment::findOrFail($payment->id);
+            if ($fresh->status === Payment::STATUS_REFUNDED) {
+                return;
+            }
+
+            $this->manager->driver($fresh->gateway)->refund($fresh);
+
+            DB::transaction(function () use ($fresh): void {
+                $locked = Payment::whereKey($fresh->id)->lockForUpdate()->first();
+                if ($locked !== null && $locked->status !== Payment::STATUS_REFUNDED) {
+                    $locked->update(['status' => Payment::STATUS_REFUNDED]);
+                    $paymentId = $locked->id;
+                    DB::afterCommit(static fn () => ProcessPaymentEvent::dispatch($paymentId));
+                }
+            });
+        } finally {
+            $lock->release();
         }
     }
 

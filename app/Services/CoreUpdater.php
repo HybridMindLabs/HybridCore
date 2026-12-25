@@ -127,12 +127,12 @@ class CoreUpdater
      */
     public function run(bool $pull = true, bool $composer = true, bool $build = true, ?callable $onStep = null): array
     {
-        $this->progress->start($this->plan($pull, $composer, $build), $onStep);
-
         $lock = Cache::lock(self::LOCK_KEY, 3600);
         if (! $lock->get()) {
-            return $this->finish($this->result(false, 'Another update is already running.', '', '', false, null));
+            return $this->result(false, 'Another update is already running.', '', '', false, null);
         }
+
+        $this->progress->start($this->plan($pull, $composer, $build), $onStep);
 
         $from = $this->head();
         $pulled = false;
@@ -231,21 +231,21 @@ class CoreUpdater
      */
     public function revert(array $update, bool $restoreDatabase = false, ?callable $onStep = null): array
     {
-        $this->progress->start($this->revertPlan($restoreDatabase), $onStep);
-
         // The commit goes straight to `git reset --hard`; anything but a plain
         // hash (an option such as --foo, a branch name) is refused. The array
         // comes from the activity log, so the shape is not trusted here even
         // though the docblock describes it.
         // @phpstan-ignore nullCoalesce.offset
         if (! preg_match('/^[0-9a-f]{7,40}$/', (string) ($update['from'] ?? ''))) {
-            return $this->finish($this->result(false, 'This update has no valid version to go back to.', '', '', false, null));
+            return $this->result(false, 'This update has no valid version to go back to.', '', '', false, null);
         }
 
         $lock = Cache::lock(self::LOCK_KEY, 3600);
         if (! $lock->get()) {
-            return $this->finish($this->result(false, 'Another update is already running.', '', '', false, null));
+            return $this->result(false, 'Another update is already running.', '', '', false, null);
         }
+
+        $this->progress->start($this->revertPlan($restoreDatabase), $onStep);
 
         $from = $this->head();
         $failure = null;

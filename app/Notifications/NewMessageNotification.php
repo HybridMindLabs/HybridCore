@@ -17,6 +17,7 @@ class NewMessageNotification extends Notification
         private readonly string $preview,
     ) {}
 
+    /** @return array<int, string> */
     public function via(object $notifiable): array
     {
         $prefs = $notifiable->notification_preferences ?? [];
@@ -33,6 +34,7 @@ class NewMessageNotification extends Notification
         return $channels;
     }
 
+    /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
         return [

@@ -68,7 +68,7 @@ Route::get('/search', SearchController::class)->middleware('throttle:60,1,admin-
 
 Route::get('/profile', [ProfileController::class, 'edit'])->name('admin.profile.edit');
 Route::put('/profile', [ProfileController::class, 'update'])->name('admin.profile.update');
-Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('admin.profile.password');
+Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,admin-profile-password')->name('admin.profile.password');
 Route::put('/profile/alerts', [ProfileController::class, 'updateAlerts'])->name('admin.profile.alerts');
 
 // Users
@@ -178,7 +178,7 @@ Route::middleware('perm:system.manage')->group(function (): void {
     Route::post('/system-health/clear-config', [SystemHealthController::class, 'clearConfigCache'])->name('admin.system-health.clear-config');
     Route::post('/system-health/clear-routes', [SystemHealthController::class, 'clearRouteCache'])->name('admin.system-health.clear-routes');
     Route::put('/updates/channel', [UpdateController::class, 'updateChannel'])->name('admin.updates.channel');
-    Route::post('/updates/check', [UpdateController::class, 'check'])->name('admin.updates.check');
+    Route::post('/updates/check', [UpdateController::class, 'check'])->middleware('throttle:10,1,admin-updates-check')->name('admin.updates.check');
     Route::get('/updates/status', [UpdateController::class, 'status'])->name('admin.updates.status');
     Route::post('/updates/apply', [UpdateController::class, 'apply'])->middleware('sudo')->name('admin.updates.apply')->middleware('throttle:5,1,admin-updates-apply');
     Route::post('/updates/{update}/revert', [UpdateController::class, 'revert'])->middleware(['sudo', 'throttle:5,1,admin-updates-revert'])->name('admin.updates.revert');
@@ -216,7 +216,7 @@ Route::middleware('perm:extensions.manage')->group(function (): void {
     Route::post('/extensions/bulk', [ExtensionController::class, 'bulkAction'])->name('admin.extensions.bulk');
     Route::post('/extensions/check-updates', [ExtensionController::class, 'checkUpdates'])->name('admin.extensions.check-updates');
     Route::post('/extensions/github-token', [ExtensionController::class, 'githubToken'])->middleware(['sudo', 'throttle:10,1,admin-extensions-github-token'])->name('admin.extensions.github-token');
-    Route::post('/extensions/{extension}/update', [ExtensionController::class, 'update'])->name('admin.extensions.update');
+    Route::post('/extensions/{extension}/update', [ExtensionController::class, 'update'])->middleware(['sudo', 'throttle:10,1,admin-extensions-update'])->name('admin.extensions.update');
     Route::post('/extensions/{extension}/license', [ExtensionController::class, 'license'])->name('admin.extensions.license');
     Route::post('/extensions/{extension}/settings', [ExtensionController::class, 'settings'])->name('admin.extensions.settings');
     Route::delete('/extensions/{extension}', [ExtensionController::class, 'uninstall'])->middleware('sudo')->name('admin.extensions.uninstall');

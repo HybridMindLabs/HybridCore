@@ -53,11 +53,6 @@ class TrackPageView
 
     private function shouldTrack(Request $request, Response $response): bool
     {
-        // Cache table-existence so it only hits the DB schema once per process
-        if (! Cache::remember('analytics.table_exists', 3600, fn () => Schema::hasTable('page_views'))) {
-            return false;
-        }
-
         if (! $request->isMethod('GET')) {
             return false;
         }
@@ -67,6 +62,11 @@ class TrackPageView
         }
 
         if ($request->is('admin/*', 'api/*', '_debugbar/*')) {
+            return false;
+        }
+
+        // Cache table-existence so it only hits the DB schema once per process
+        if (! Cache::remember('analytics.table_exists', 3600, fn () => Schema::hasTable('page_views'))) {
             return false;
         }
 
