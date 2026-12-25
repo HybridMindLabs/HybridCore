@@ -5,11 +5,12 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import Breadcrumb from '@/components/UI/Breadcrumb.vue';
 import Pagination from '@/components/UI/Pagination.vue';
 import { ShieldBan, Trash2, Plus, X } from '@lucide/vue';
+import type { PaginationLink } from '@/types/inertia';
 import { ref } from 'vue';
 
 interface BannedBy { id: number; name: string }
 interface IpBan { id: number; ip: string; reason: string | null; banned_by: BannedBy | null; expires_at: string | null; created_at: string }
-interface Paginator { data: IpBan[]; links: any; current_page: number; last_page: number; total: number; per_page: number; from: number | null; to: number | null }
+interface Paginator { data: IpBan[]; links: PaginationLink[]; current_page: number; last_page: number; total: number; per_page: number; from: number | null; to: number | null }
 
 defineProps<{ bans: Paginator }>();
 

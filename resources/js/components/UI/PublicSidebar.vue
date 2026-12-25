@@ -38,7 +38,7 @@ const achievementIcons: Record<string, unknown> = {
 const { theme } = useTheme();
 const { t } = useLocale();
 const dark = computed(() => theme.value === 'dark');
-const page = usePage<{ auth: { user: any } | null; [key: string]: unknown }>();
+const page = usePage();
 
 const viewerAccent = computed(() => {
     if (props.viewer?.role) return props.viewer.role.color;

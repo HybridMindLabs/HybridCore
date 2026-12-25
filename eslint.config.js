@@ -97,4 +97,11 @@ export default ts.config(
             }],
         },
     },
+
+    {
+        files: ['resources/js/**/*.{ts,vue}'],
+        rules: {
+            '@typescript-eslint/no-explicit-any': 'error',
+        },
+    },
 );

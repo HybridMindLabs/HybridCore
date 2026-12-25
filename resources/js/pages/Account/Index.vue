@@ -14,6 +14,7 @@ import EmailPreferences from '@/pages/Account/EmailPreferences.vue';
 import AccountPage from '@/components/Account/AccountPage.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
+import type { PaginationLink } from '@/types/inertia';
 import { computed, ref, watch } from 'vue';
 
 interface Account {
@@ -44,7 +45,7 @@ defineProps<{
     connectedAccounts: Connected[];
     oauthProviders: Provider[];
     hasPassword: boolean;
-    notifications: { data: Notif[]; links: any; meta: any };
+    notifications: { data: Notif[]; links: PaginationLink[]; meta: unknown };
     blocks: BlockEntry[];
     unreadNotifications: number;
     unreadMessages: number;

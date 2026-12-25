@@ -3,8 +3,8 @@ export interface RenderedBlock {
     id: string;
     type: string;
     component: string;
-    data: Record<string, any>;
-    props: Record<string, any>;
+    data: Record<string, unknown>;
+    props: Record<string, unknown>;
 }
 
 export interface BlockButton {

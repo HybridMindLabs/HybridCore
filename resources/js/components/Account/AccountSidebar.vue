@@ -49,7 +49,7 @@ function selectTab(tabId: string) {
 const { theme } = useTheme();
 const { t } = useLocale();
 const dark = computed(() => theme.value === 'dark');
-const page = usePage<{ auth: { user: any } | null; accountTabs?: ExtTab[] }>();
+const page = usePage<{ accountTabs?: ExtTab[] }>();
 const user = computed(() => page.props.auth?.user);
 
 // Extension-registered account tabs (each navigates to its own route).
@@ -92,12 +92,12 @@ function avatarBg(name: string) {
         <div class="rounded-xl border p-3.5 mb-1" :class="dark ? 'border-zinc-800/70 bg-[#111113]' : 'border-zinc-200 bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)]'">
             <div class="flex items-center gap-3 mb-3">
                 <div class="w-10 h-10 rounded-xl overflow-hidden shrink-0">
-                    <img v-if="user?.avatar" :src="user.avatar" :alt="user.username" class="w-full h-full object-cover" />
+                    <img v-if="user?.avatar" :src="user.avatar" :alt="user.username ?? user.name" class="w-full h-full object-cover" />
                     <div v-else class="w-full h-full flex items-center justify-center text-[15px] font-black text-white uppercase" :style="{ backgroundColor: avatarBg(user?.username ?? '?') }">{{ (user?.username ?? '?')[0] }}</div>
                 </div>
                 <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                        <p class="text-[13px] font-bold truncate" :class="dark ? 'text-zinc-100' : 'text-zinc-800'">{{ user?.display_name || user?.username }}</p>
+                        <p class="text-[13px] font-bold truncate" :class="dark ? 'text-zinc-100' : 'text-zinc-800'">{{ user?.display_name || user?.name || user?.username }}</p>
                         <BadgeCheck v-if="user?.verified" :size="12" :stroke-width="2.2" class="text-blue-400 shrink-0" />
                     </div>
                     <p class="text-[11px] font-mono truncate" :class="dark ? 'text-zinc-500' : 'text-zinc-400'">@{{ user?.username }}</p>

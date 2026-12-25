@@ -2,8 +2,9 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 import BlockButtons from './BlockButtons.vue';
+import type { BlockButton } from './types';
 
-defineProps<{ data: Record<string, any> }>();
+defineProps<{ data: { title?: string; text?: string; buttons?: BlockButton[] } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');

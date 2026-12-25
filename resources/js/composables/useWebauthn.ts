@@ -23,14 +23,38 @@ export function webauthnSupported(): boolean {
     return typeof window !== 'undefined' && !!window.PublicKeyCredential;
 }
 
+interface EncodedCredentialDescriptor {
+    id: string;
+    type: PublicKeyCredentialType;
+    transports?: AuthenticatorTransport[];
+}
+
+export interface WebAuthnCreateOptions {
+    publicKey: Omit<PublicKeyCredentialCreationOptions, 'challenge' | 'user' | 'excludeCredentials'> & {
+        challenge: string;
+        user: Omit<PublicKeyCredentialUserEntity, 'id'> & { id: string };
+        excludeCredentials?: EncodedCredentialDescriptor[];
+    };
+}
+
+export interface WebAuthnGetOptions {
+    publicKey: Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & {
+        challenge: string;
+        allowCredentials?: EncodedCredentialDescriptor[];
+    };
+}
+
 /** Walks the server's getCreateArgs() JSON back into real ArrayBuffers, calls navigator.credentials.create(), and returns the base64url pieces the server needs back. */
-export async function createPasskey(options: any): Promise<{ clientDataJSON: string; attestationObject: string }> {
-    const publicKey = options.publicKey;
-    publicKey.challenge = base64urlToBuffer(publicKey.challenge);
-    publicKey.user.id = base64urlToBuffer(publicKey.user.id);
-    if (Array.isArray(publicKey.excludeCredentials)) {
-        publicKey.excludeCredentials = publicKey.excludeCredentials.map((c: any) => ({ ...c, id: base64urlToBuffer(c.id) }));
-    }
+export async function createPasskey(options: WebAuthnCreateOptions): Promise<{ clientDataJSON: string; attestationObject: string }> {
+    const raw = options.publicKey;
+    const publicKey: PublicKeyCredentialCreationOptions = {
+        ...raw,
+        challenge: base64urlToBuffer(raw.challenge),
+        user: { ...raw.user, id: base64urlToBuffer(raw.user.id) },
+        excludeCredentials: Array.isArray(raw.excludeCredentials)
+            ? raw.excludeCredentials.map((c) => ({ ...c, id: base64urlToBuffer(c.id) }))
+            : undefined,
+    };
 
     const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
     if (!credential) throw new Error('No credential returned');
@@ -45,13 +69,16 @@ export async function createPasskey(options: any): Promise<{ clientDataJSON: str
 
 /** Same idea for the login ceremony: navigator.credentials.get() against the server's getGetArgs() challenge. */
 export async function getPasskeyAssertion(
-    options: any,
+    options: WebAuthnGetOptions,
 ): Promise<{ id: string; clientDataJSON: string; authenticatorData: string; signature: string }> {
-    const publicKey = options.publicKey;
-    publicKey.challenge = base64urlToBuffer(publicKey.challenge);
-    if (Array.isArray(publicKey.allowCredentials)) {
-        publicKey.allowCredentials = publicKey.allowCredentials.map((c: any) => ({ ...c, id: base64urlToBuffer(c.id) }));
-    }
+    const raw = options.publicKey;
+    const publicKey: PublicKeyCredentialRequestOptions = {
+        ...raw,
+        challenge: base64urlToBuffer(raw.challenge),
+        allowCredentials: Array.isArray(raw.allowCredentials)
+            ? raw.allowCredentials.map((c) => ({ ...c, id: base64urlToBuffer(c.id) }))
+            : undefined,
+    };
 
     const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
     if (!credential) throw new Error('No credential returned');

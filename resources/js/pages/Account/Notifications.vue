@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import AccountPage from '@/components/Account/AccountPage.vue';
 import NotificationsList from '@/components/Account/NotificationsList.vue';
 import { useLocale } from '@/composables/useLocale';
+import type { PaginationLink } from '@/types/inertia';
 
 interface NotifData {
     type: string;
@@ -23,7 +24,7 @@ interface Notif {
 }
 
 defineProps<{
-    notifications: { data: Notif[]; links: any; meta: any };
+    notifications: { data: Notif[]; links: PaginationLink[]; meta: unknown };
     unreadNotifications?: number;
     unreadMessages?: number;
 }>();

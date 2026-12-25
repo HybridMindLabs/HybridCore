@@ -2,11 +2,11 @@
 import { computed } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 
-const props = defineProps<{ data: Record<string, any> }>();
+const props = defineProps<{ data: { size?: string; style?: string } }>();
 
 const { theme } = useTheme();
 const dark = computed(() => theme.value === 'dark');
-const space = computed(() => ({ sm: 'py-2', md: 'py-6', lg: 'py-12' }[props.data.size as string] ?? 'py-6'));
+const space = computed(() => ({ sm: 'py-2', md: 'py-6', lg: 'py-12' }[props.data.size ?? ''] ?? 'py-6'));
 </script>
 
 <template>
