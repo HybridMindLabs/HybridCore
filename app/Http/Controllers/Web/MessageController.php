@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Mail\NewMessageMail;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
@@ -16,7 +15,6 @@ use App\Support\Hooks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -73,7 +71,6 @@ class MessageController extends Controller
             ->update(['read_at' => now()]);
 
         $messages = $conversation->messages()
-            ->with('sender')
             ->latest()
             ->cursorPaginate(40);
 
@@ -141,17 +138,9 @@ class MessageController extends Controller
 
         app(HookRegistry::class)->fire(Hooks::MESSAGE_SENT, $message);
 
-        // Notify recipient (skip if they're blocked or have opted out)
+        // Notify recipient (NewMessageNotification respects email_messages preference)
         $preview = mb_substr($data['body'], 0, 80).(mb_strlen($data['body']) > 80 ? '…' : '');
         $recipient->notify(new NewMessageNotification($user, $conversation->id, $preview));
-
-        // Send email to offline recipient
-        try {
-            if (! $recipient->last_seen_at || $recipient->last_seen_at->lt(now()->subMinutes(10))) {
-                Mail::to($recipient->email)->queue(new NewMessageMail($message, $recipient));
-            }
-        } catch (\Exception) {
-        }
 
         $this->achievements->check($user);
 
@@ -215,6 +204,7 @@ class MessageController extends Controller
         Cache::put($cacheKey, $count + 1, now()->endOfDay());
     }
 
+    /** @return array<string, mixed> */
     private function participantData(User $user): array
     {
         return [

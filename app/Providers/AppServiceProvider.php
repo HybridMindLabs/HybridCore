@@ -37,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
         // Resolves the configured gateway driver once per request rather
         // than rebuilding a StripeClient on every PaymentManager::driver() call.
         $this->app->singleton(PaymentManager::class);
+
+        // Memoize settings & bridge token lookups for the lifetime of the request.
+        $this->app->singleton(SettingsService::class);
+        $this->app->singleton(BridgeService::class);
     }
 
     /**
@@ -74,11 +78,13 @@ class AppServiceProvider extends ServiceProvider
         // The site's timezone (Settings → General) decides when scheduled jobs
         // run — "daily at 04:30" means 04:30 where the community lives. Dates
         // are still stored in UTC; switching that on a live database would
-        // shift every timestamp already saved. Set here, before the console
-        // kernel builds the schedule. No database yet (install) means no change.
-        $tz = rescue(fn () => app(SettingsService::class)->get('timezone'), null, report: false);
-        if (is_string($tz) && in_array($tz, timezone_identifiers_list(), true)) {
-            config(['app.schedule_timezone' => $tz]);
+        // shift every timestamp already saved. Only needed in console/queue
+        // processes, avoiding an extra settings read on every web request.
+        if ($this->app->runningInConsole()) {
+            $tz = rescue(fn () => app(SettingsService::class)->get('timezone'), null, report: false);
+            if (is_string($tz) && in_array($tz, timezone_identifiers_list(), true)) {
+                config(['app.schedule_timezone' => $tz]);
+            }
         }
 
         // Route every Gate::allows()/@can/$user->can() check through the

@@ -44,11 +44,13 @@ class Conversation extends Model
         return ['last_message_at' => 'datetime'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function participant1(): BelongsTo
     {
         return $this->belongsTo(User::class, 'participant_1_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function participant2(): BelongsTo
     {
         return $this->belongsTo(User::class, 'participant_2_id');

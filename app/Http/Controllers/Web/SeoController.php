@@ -40,7 +40,7 @@ class SeoController extends Controller
                 $urls[] = ['loc' => Seo::canonical('/servers/'.$game->slug), 'priority' => '0.7'];
             }
 
-            foreach (Server::active()->visible()->with('game')->get() as $server) {
+            foreach (Server::active()->visible()->whereHas('game')->with('game:id,slug')->get(['id', 'game_id', 'ip', 'port']) as $server) {
                 $urls[] = [
                     'loc' => Seo::canonical("/servers/{$server->game->slug}/{$server->ip}/{$server->port}"),
                     'priority' => '0.6',
@@ -73,11 +73,11 @@ class SeoController extends Controller
         if (Schema::hasTable('news_articles')) {
             $urls[] = ['loc' => Seo::canonical('/news'), 'priority' => '0.9'];
 
-            foreach (NewsCategory::all() as $cat) {
+            foreach (NewsCategory::get(['slug']) as $cat) {
                 $urls[] = ['loc' => Seo::canonical('/news/category/'.$cat->slug), 'priority' => '0.7'];
             }
 
-            foreach (NewsArticle::published()->orderByDesc('published_at')->get() as $article) {
+            foreach (NewsArticle::published()->orderByDesc('published_at')->get(['slug', 'updated_at']) as $article) {
                 $urls[] = [
                     'loc' => Seo::canonical('/news/'.$article->slug),
                     'priority' => '0.8',
@@ -87,7 +87,7 @@ class SeoController extends Controller
         }
 
         if (Schema::hasTable('pages')) {
-            foreach (Page::published()->get() as $page) {
+            foreach (Page::published()->get(['slug', 'updated_at']) as $page) {
                 $urls[] = [
                     'loc' => Seo::canonical('/'.$page->slug),
                     'priority' => '0.6',
@@ -113,7 +113,7 @@ class SeoController extends Controller
         }
         $xml .= '</urlset>';
 
-        return response($xml, 200, ['Content-Type' => 'application/xml']);
+        return $xml;
     }
 
     public function robots(): Response

@@ -101,6 +101,7 @@ class NewsArticle extends Model
     /** Days a trashed article stays restorable before being purged. */
     public const TRASH_RETENTION_DAYS = 30;
 
+    /** @return Builder<self> */
     public function prunable(): Builder
     {
         return static::onlyTrashed()
@@ -138,21 +139,25 @@ class NewsArticle extends Model
         });
     }
 
+    /** @return BelongsTo<NewsCategory, $this> */
     public function category(): BelongsTo
     {
         return $this->belongsTo(NewsCategory::class, 'category_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');
     }
 
+    /** @return BelongsToMany<NewsTag, $this> */
     public function tags(): BelongsToMany
     {
         return $this->belongsToMany(NewsTag::class, 'news_article_tag', 'article_id', 'tag_id');
     }
 
+    /** @return HasMany<NewsArticleView, $this> */
     public function articleViews(): HasMany
     {
         return $this->hasMany(NewsArticleView::class, 'article_id');
@@ -164,6 +169,10 @@ class NewsArticle extends Model
         return $this->hasMany(NewsComment::class, 'article_id');
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')

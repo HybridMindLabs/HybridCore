@@ -5,13 +5,13 @@ namespace App\Http\Middleware;
 use App\Http\Controllers\Admin\UpdateController;
 use App\Models\ContactMessage;
 use App\Models\ContentReport;
-use App\Models\Extension;
 use App\Models\Game;
 use App\Models\LegalPage;
 use App\Models\Menu;
 use App\Models\NewsArticle;
 use App\Models\Server;
 use App\Models\User;
+use App\Providers\ExtensionServiceProvider;
 use App\Services\AchievementService;
 use App\Services\Auth\OAuthProviderRegistry;
 use App\Services\Extensions\Registries\AccountTabRegistry;
@@ -33,7 +33,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
 
@@ -74,18 +75,13 @@ class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     private function resolveThemeProps(): array
     {
-        $theme = $this->themeResolver->resolve();
-
-        return [
-            'slug' => $theme?->slug ?? 'Default',
-            'settings' => $theme ? $this->themeSettings->effective($theme) : [],
-        ];
+        return $this->themeResolver->activeProps($this->themeSettings);
     }
 
+    /** @return array{players_online: int, games: Collection<int, array{name: string, slug: string}>, servers: Collection<int, array{name: string, map: string, players: string, ping: string, slug: string}>} */
     private function resolveAuthShell(): array
     {
-        // Only rendered on auth pages, but shared closures run on every
-        // request — cache so the random-server pick isn't queried each time.
+        // Only rendered on auth pages — cache so the random-server pick isn't queried each time.
         return Cache::remember('inertia.auth_shell', 60, fn () => $this->buildAuthShellData());
     }
 
@@ -100,13 +96,22 @@ class HandleInertiaRequests extends Middleware
             ->limit(3)
             ->get();
 
+        $latestIds = DB::table('server_snapshots')
+            ->selectRaw('MAX(id) as id')
+            ->groupBy('server_id');
+
+        $playersOnline = (int) DB::table('server_snapshots')
+            ->join('servers', 'servers.id', '=', 'server_snapshots.server_id')
+            ->whereIn('server_snapshots.id', $latestIds)
+            ->where('servers.is_active', true)
+            ->where('servers.is_visible', true)
+            ->where('server_snapshots.is_online', true)
+            ->sum('server_snapshots.players_online');
+
         return [
             // A real figure for the badge beside the preview, which used to
             // repeat the same label as the heading above it.
-            'players_online' => (int) Server::visible()->whereHas(
-                'latestSnapshot',
-                fn ($q) => $q->where('is_online', true)
-            )->with('latestSnapshot')->get()->sum(fn (Server $s) => $s->latestSnapshot?->players_online ?? 0),
+            'players_online' => $playersOnline,
             'games' => $games->map(fn (Game $g) => [
                 'name' => $g->name,
                 'slug' => $g->slug,
@@ -137,14 +142,10 @@ class HandleInertiaRequests extends Middleware
     private function extensionTranslations(): array
     {
         try {
-            if (! Schema::hasTable('extensions')) {
-                return [];
-            }
-
             $ext = [];
 
-            foreach (Extension::where('enabled', true)->get() as $extension) {
-                $manifest = $extension->metadata ?? [];
+            foreach (ExtensionServiceProvider::enabledManifests() as $extension) {
+                $manifest = $extension['metadata'];
                 $namespace = is_string($manifest['lang_namespace'] ?? null) && $manifest['lang_namespace'] !== ''
                     ? $manifest['lang_namespace']
                     : (string) str(($manifest['slug'] ?? 'extension'))->afterLast('-')->afterLast('/');
@@ -208,6 +209,7 @@ class HandleInertiaRequests extends Middleware
         ];
     }
 
+    /** @return array<string, array<int, array<string, mixed>>> */
     private function resolveMenus(): array
     {
         try {
@@ -244,6 +246,15 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
+        $isAdminRoute = $request->is('admin') || $request->is('admin/*');
+        $isAuthRoute = $request->is(
+            'login', 'register', 'forgot-password', 'reset-password', 'reset-password/*',
+            'two-factor-challenge', 'admin/login', 'auth/complete-profile',
+        );
+        $user = $request->user();
+        $canAccessAdmin = $user?->hasPermission('admin.access') ?? false;
+        $locale = app()->getLocale();
+
         $shared = [
             ...parent::share($request),
             'app' => [
@@ -254,93 +265,95 @@ class HandleInertiaRequests extends Middleware
                 'version' => UpdateController::VERSION,
                 'theme' => fn () => $this->resolveThemeProps(),
             ],
-            'announcementBanner' => fn () => $this->settings->get('announcement_banner_enabled', '0') === '1' && filled($this->settings->get('announcement_banner_text')) ? [
+            'announcementBanner' => fn () => ! $isAdminRoute && $this->settings->get('announcement_banner_enabled', '0') === '1' && filled($this->settings->get('announcement_banner_text')) ? [
                 'text' => (string) $this->settings->get('announcement_banner_text'),
                 'type' => (string) ($this->settings->get('announcement_banner_type') ?: 'info'),
                 'link' => (string) ($this->settings->get('announcement_banner_link') ?: ''),
             ] : null,
-            'socialLinks' => fn () => array_filter([
+            'socialLinks' => fn () => $isAdminRoute ? [] : array_filter([
                 'discord' => $this->settings->get('social_discord', ''),
                 'steam' => $this->settings->get('social_steam', ''),
                 'twitter' => $this->settings->get('social_twitter', ''),
                 'youtube' => $this->settings->get('social_youtube', ''),
             ]),
             'auth' => [
-                'user' => $request->user() ? [
-                    ...$request->user()->only('id', 'name', 'email', 'is_admin'),
+                'user' => $user ? [
+                    ...$user->only('id', 'name', 'email', 'is_admin'),
                     // Staff roles reach the panel through the admin.access permission,
                     // not only the is_admin flag.
-                    'can_access_admin' => $request->user()->hasPermission('admin.access'),
-                    'username' => $request->user()->username,
-                    'avatar' => $request->user()->avatar,
-                    'verified' => $request->user()->hasVerifiedEmail(),
-                    'two_factor_enabled' => (bool) $request->user()->two_factor_secret,
+                    'can_access_admin' => $canAccessAdmin,
+                    'username' => $user->username,
+                    'avatar' => $user->avatar,
+                    'verified' => $user->hasVerifiedEmail(),
+                    'two_factor_enabled' => $user->hasTwoFactorEnabled(),
                 ] : null,
             ],
-            'impersonating' => $request->session()->has('impersonator_id') && $request->user()
-                ? ['name' => $request->user()->name]
+            'impersonating' => $request->session()->has('impersonator_id') && $user
+                ? ['name' => $user->name]
                 : null,
             // Admin sidebar for anyone allowed into the panel, limited to the
-            // sections their permissions open.
-            'adminNav' => fn () => $request->user()?->hasPermission('admin.access')
-                ? $this->adminNavFor($request->user())
-                : [],
+            // sections their permissions open (resolved once per session via Inertia::once).
+            'adminNav' => Inertia::once(fn () => $canAccessAdmin
+                ? $this->adminNavFor($user)
+                : []),
             'registrationEnabled' => fn () => $this->settings->get('registration_enabled', '1') === '1',
             // Public (site header) links registered by enabled extensions.
-            // Items with a permission are only shown to users who hold it.
-            'publicNav' => fn () => array_values(array_filter(
+            'publicNav' => fn () => $isAdminRoute ? [] : array_values(array_filter(
                 $this->publicNavigation->compose(),
                 fn (array $item) => $item['permission'] === null
-                    || (bool) $request->user()?->can($item['permission']),
+                    || (bool) $user?->can($item['permission']),
             )),
             // Extension-registered account-panel tabs (auth users only).
-            'accountTabs' => fn () => $request->user() ? array_values(array_filter(
+            'accountTabs' => fn () => $user ? array_values(array_filter(
                 $this->accountTabs->compose(),
                 fn (array $item) => $item['permission'] === null
-                    || (bool) $request->user()->can($item['permission']),
+                    || (bool) $user->can($item['permission']),
             )) : [],
             // Extension-registered user-dropdown links (auth users only).
-            'userMenu' => fn () => $request->user() ? array_values(array_filter(
+            'userMenu' => fn () => $user && ! $isAdminRoute ? array_values(array_filter(
                 $this->userMenu->compose(),
                 fn (array $item) => $item['permission'] === null
-                    || (bool) $request->user()->can($item['permission']),
+                    || (bool) $user->can($item['permission']),
             )) : [],
             // Extension-registered public footer links.
-            'footerNav' => fn () => array_values(array_filter(
+            'footerNav' => fn () => $isAdminRoute ? [] : array_values(array_filter(
                 $this->footerLinks->compose(),
                 fn (array $item) => $item['permission'] === null
-                    || (bool) $request->user()?->can($item['permission']),
+                    || (bool) $user?->can($item['permission']),
             )),
-            // Extension-registered quick actions shown in admin search (admins only).
-            'quickActions' => fn () => $request->user()?->hasPermission('admin.access') ? array_values(array_filter(
+            // Extension-registered quick actions shown in admin search (admins on admin routes only).
+            'quickActions' => fn () => $isAdminRoute && $canAccessAdmin ? array_values(array_filter(
                 $this->quickActions->compose(),
                 fn (array $item) => $item['permission'] === null
-                    || (bool) $request->user()->can($item['permission']),
+                    || (bool) $user->can($item['permission']),
             )) : [],
             // Extension notification-type styling (type => {icon, accent}).
-            'notificationTypes' => fn () => $request->user() ? $this->notificationTypes->compose() : [],
-            'adminBadges' => fn () => $request->user()?->hasPermission('admin.access') ? [
-                'unread_contact' => ContactMessage::whereNull('read_at')->count(),
-                'open_reports' => ContentReport::where('status', 'open')->count(),
-            ] : [],
+            'notificationTypes' => Inertia::once(fn () => $user ? $this->notificationTypes->compose() : []),
+            'adminBadges' => fn () => $isAdminRoute && $canAccessAdmin
+                ? Cache::remember('inertia.admin_badges', 60, static fn () => [
+                    'unread_contact' => ContactMessage::whereNull('read_at')->count(),
+                    'open_reports' => ContentReport::where('status', 'open')->count(),
+                ])
+                : [],
             // Days left in the mandatory-2FA grace window (Admin > Settings >
             // Security), or null when it doesn't apply — 2FA already on, the
             // policy is off, or this user was never touched by it.
-            'twoFactorGraceDaysRemaining' => fn () => $request->user()
-                ? $this->twoFactorPolicy->daysRemaining($request->user())
+            'twoFactorGraceDaysRemaining' => fn () => $user
+                ? $this->twoFactorPolicy->daysRemaining($user)
                 : null,
             'localization' => fn () => [
-                'currentLocale' => app()->getLocale(),
+                'currentLocale' => $locale,
                 'fallbackLocale' => $this->locales->fallbackLocale(),
                 'supportedLocales' => $this->locales->supportedLocales(),
-                'localeDirection' => $this->locales->direction(app()->getLocale()),
-                'languageSwitcherEnabled' => $request->is('admin') || $request->is('admin/*')
+                'localeDirection' => $this->locales->direction($locale),
+                'languageSwitcherEnabled' => $isAdminRoute
                     ? $this->locales->adminSwitcherEnabled()
                     : $this->locales->publicSwitcherEnabled(),
             ],
             // Icons for badges that extensions add (core badges have their own maps).
-            'achievementIcons' => fn () => AchievementService::extensionIcons(),
-            'translations' => fn () => [
+            'achievementIcons' => Inertia::once(fn () => AchievementService::extensionIcons()),
+            // Ship translations once per locale instead of re-sending ~75 KB on every XHR click.
+            'translations' => Inertia::once(fn () => [
                 'auth' => trans('auth'),
                 'account' => trans('account'),
                 'messages' => trans('messages'),
@@ -359,7 +372,7 @@ class HandleInertiaRequests extends Middleware
                 // Enabled extensions' messages.php, keyed "ext.{namespace}" —
                 // reachable in Vue via t('ext.store.some_key').
                 ...$this->extensionTranslations(),
-            ],
+            ])->as('translations:'.$locale),
             // Slot data is shared lazily — evaluated only when the page renders.
             // Frontend uses <ExtensionSlot name="home.right.bottom" /> to render.
             'extensionSlots' => fn () => $this->slots->compose(),
@@ -373,34 +386,27 @@ class HandleInertiaRequests extends Middleware
                 // One-time reveal of a freshly generated/regenerated webhook secret.
                 'webhook_secret' => fn () => $request->session()->get('webhook_secret'),
             ],
-            'oauthProviders' => fn () => $this->oauth->compose(),
-            'legalPages' => fn () => rescue(fn () => Cache::remember(
+            'oauthProviders' => Inertia::once(fn () => $this->oauth->compose()),
+            'legalPages' => Inertia::once(fn () => $isAdminRoute ? [] : rescue(fn () => Cache::remember(
                 self::LEGAL_PAGES_CACHE_KEY,
                 3600,
                 fn () => LegalPage::orderBy('sort_order')->orderBy('id')
                     ->limit(5)
                     ->get(['slug', 'title'])
                     ->toArray(),
-            ), [], report: false),
+            ), [], report: false)),
             // Footer content for the public layout: the games actually hosted
-            // here plus a live line. The footer renders on every public page,
-            // most of which have no other status indicator.
-            'siteFooter' => fn () => rescue(fn () => Cache::remember(
+            // here plus a live line. Skipped on /admin/* where no footer renders.
+            'siteFooter' => fn () => $isAdminRoute ? null : rescue(fn () => Cache::remember(
                 self::FOOTER_CACHE_KEY,
                 120,
                 fn () => $this->buildFooter(),
             ), null, report: false),
-            'menus' => fn () => $this->resolveMenus(),
-            'authShell' => fn () => rescue(fn () => $this->resolveAuthShell(), null, report: false),
-            // The SSR renderer has no window, so ZiggyVue cannot pick the route
-            // list up from @routes the way the browser does — it has to travel
-            // in the page object instead.
-            //
-            // Only on a full page load: that is the only kind of request SSR
-            // renders. Inertia's own XHR navigations are rendered by the client,
-            // which already has window.Ziggy, so sending the whole route list
-            // again with every navigation would be pure weight.
-            ...($request->inertia() ? [] : [
+            'menus' => Inertia::once(fn () => $isAdminRoute ? [] : $this->resolveMenus()),
+            'authShell' => fn () => $isAuthRoute ? rescue(fn () => $this->resolveAuthShell(), null, report: false) : null,
+            // Only send ziggy in page props on full public page loads (which SSR renders);
+            // admin routes bypass SSR and XHR navigations already have window.Ziggy.
+            ...($request->inertia() || $isAdminRoute ? [] : [
                 'ziggy' => fn () => [
                     ...(new Ziggy)->toArray(),
                     'location' => $request->url(),

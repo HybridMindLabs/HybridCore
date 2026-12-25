@@ -142,4 +142,32 @@ class ExtensionManifestValidatorTest extends TestCase
         $this->assertFalse($result['valid']);
         $this->assertGreaterThanOrEqual(2, count($result['errors']));
     }
+
+    public function test_wrong_types_for_optional_fields_fail(): void
+    {
+        $result = $this->validator->validate([
+            ...$this->valid(),
+            'permissions' => 'not-an-array',
+            'provider' => ['not-a-string'],
+        ]);
+
+        $this->assertFalse($result['valid']);
+        $this->assertCount(2, $result['errors']);
+    }
+
+    public function test_folders_must_stay_inside_the_extension(): void
+    {
+        $base = $this->valid();
+
+        $this->assertTrue($this->validator->validate([
+            ...$base,
+            'assets' => 'resources/assets',
+            'migrations' => 'database/migrations',
+        ])['valid']);
+
+        foreach (['../../..', '/etc', 'database/../../../database/migrations', 'C:/x', 'a\\..\\b'] as $path) {
+            $this->assertFalse($this->validator->validate([...$base, 'assets' => $path])['valid'], $path);
+            $this->assertFalse($this->validator->validate([...$base, 'migrations' => $path])['valid'], $path);
+        }
+    }
 }

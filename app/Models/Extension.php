@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Providers\ExtensionServiceProvider;
+use Database\Factories\ExtensionFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -52,11 +54,16 @@ use Illuminate\Support\Carbon;
  */
 class Extension extends Model
 {
+    /** @use HasFactory<ExtensionFactory> */
     use HasFactory;
 
     protected $fillable = [
         'name', 'slug', 'version', 'author', 'description',
         'type', 'path', 'enabled', 'installed_at', 'enabled_at', 'disabled_at', 'metadata',
+    ];
+
+    protected $hidden = [
+        'license_key',
     ];
 
     protected function casts(): array
@@ -74,6 +81,13 @@ class Extension extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => ExtensionServiceProvider::clearEnabledCache());
+        static::deleted(static fn () => ExtensionServiceProvider::clearEnabledCache());
+    }
+
+    /** @return HasMany<ExtensionSetting, $this> */
     public function settings(): HasMany
     {
         return $this->hasMany(ExtensionSetting::class);

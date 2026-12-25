@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\PageFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,7 @@ use Illuminate\Support\Carbon;
  */
 class Page extends Model
 {
+    /** @use HasFactory<PageFactory> */
     use HasFactory, SoftDeletes;
 
     public const STATUSES = ['draft', 'published'];
@@ -74,7 +76,12 @@ class Page extends Model
         return ['published_at' => 'datetime', 'blocks' => 'array'];
     }
 
-    /** Published and past its publish time — a future published_at schedules the page. */
+    /**
+     * Published and past its publish time — a future published_at schedules the page.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')

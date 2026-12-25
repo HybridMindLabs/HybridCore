@@ -13,6 +13,7 @@ class WelcomeMail extends TemplatedMailable
         return 'welcome';
     }
 
+    /** @return array<string, mixed> */
     protected function templateVars(): array
     {
         return [

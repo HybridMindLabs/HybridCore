@@ -14,7 +14,11 @@ class SessionController extends Controller
 {
     public function __construct(private readonly SessionSecurityService $sessions) {}
 
-    /** Return active sessions for the authenticated user. */
+    /**
+     * Return active sessions for the authenticated user.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public function index(Request $request): array
     {
         $currentId = $request->session()->getId();

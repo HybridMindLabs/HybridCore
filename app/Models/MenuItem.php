@@ -54,16 +54,19 @@ class MenuItem extends Model
         static::deleted($flush);
     }
 
+    /** @return BelongsTo<Menu, $this> */
     public function menu(): BelongsTo
     {
         return $this->belongsTo(Menu::class);
     }
 
+    /** @return BelongsTo<MenuItem, $this> */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(MenuItem::class, 'parent_id');
     }
 
+    /** @return HasMany<MenuItem, $this> */
     public function children(): HasMany
     {
         return $this->hasMany(MenuItem::class, 'parent_id')->orderBy('sort');

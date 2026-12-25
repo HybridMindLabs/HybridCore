@@ -29,11 +29,13 @@ class SystemNotification extends Notification
         return $copy;
     }
 
+    /** @return array<int, string> */
     public function via(object $notifiable): array
     {
         return $this->channels;
     }
 
+    /** @return array<string, mixed> */
     public function toDatabase(object $notifiable): array
     {
         return [

@@ -425,8 +425,9 @@ function formatLastActivity(ts: number): string {
                                 <span>{{ note.created_at }}</span>
                                 <button
                                     type="button"
-                                    class="ml-auto text-zinc-700 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                                    class="ml-auto text-zinc-700 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                     title="Delete note"
+                                    aria-label="Delete note"
                                     @click="deleteNote(note.id)"
                                 >
                                     <Trash2 :size="12" :stroke-width="1.75" />

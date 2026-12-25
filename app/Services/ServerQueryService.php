@@ -38,7 +38,9 @@ class ServerQueryService
         // caches on the model after first access, so a $server reused across
         // multiple record() calls (as every batch path does) would keep
         // reading the pre-batch snapshot instead of the one just written.
-        $previous = $server->latestSnapshot()->first();
+        $previous = $server->relationLoaded('latestSnapshot')
+            ? $server->latestSnapshot
+            : $server->latestSnapshot()->first();
         $wasOnline = $previous?->is_online ?? false;
 
         $snapshot = ServerSnapshot::create([
@@ -56,6 +58,10 @@ class ServerQueryService
             'recorded_at' => now(),
         ]);
 
+        // Keep the relation fresh on reused Server instances so subsequent
+        // record() calls see this snapshot without an extra query.
+        $server->setRelation('latestSnapshot', $snapshot);
+
         if ($result->players !== []) {
             ServerPlayer::insert(array_map(fn ($p) => [
                 'snapshot_id' => $snapshot->id,
@@ -65,15 +71,17 @@ class ServerQueryService
             ], $result->players));
         }
 
-        // Adopt the reported name on the first successful query.
+        // Adopt the reported name on the first successful query; saveQuietly
+        // when only last_queried_at changed so Scout doesn't re-index every 2m.
         if ($result->online) {
-            $updates = ['last_queried_at' => now()];
-
             if (! $server->name && $result->name) {
-                $updates['name'] = $result->name;
+                $server->update([
+                    'last_queried_at' => now(),
+                    'name' => $result->name,
+                ]);
+            } else {
+                $server->forceFill(['last_queried_at' => now()])->saveQuietly();
             }
-
-            $server->update($updates);
         }
 
         if ($wasOnline && ! $result->online) {
@@ -101,7 +109,16 @@ class ServerQueryService
 
         $hooks->fire(Hooks::SERVER_QUERIED, $server, $snapshot);
 
-        ServerStatusUpdated::dispatch($server, $snapshot);
+        $statusChanged = $previous === null
+            || $previous->is_online !== $snapshot->is_online
+            || $previous->players_online !== $snapshot->players_online
+            || $previous->players_max !== $snapshot->players_max
+            || $previous->map !== $snapshot->map
+            || $previous->name !== $snapshot->name;
+
+        if ($statusChanged) {
+            ServerStatusUpdated::dispatch($server, $snapshot);
+        }
 
         return $snapshot;
     }

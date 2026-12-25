@@ -90,7 +90,11 @@ class ThemeController extends Controller
             ->with('success', "{$theme->name} deactivated.");
     }
 
-    /** Build validation rules from the theme's own declared settings_schema. */
+    /**
+     * Build validation rules from the theme's own declared settings_schema.
+     *
+     * @return array<string, array<int, string>>
+     */
     private function settingsValidationRules(Theme $theme): array
     {
         $rules = [];

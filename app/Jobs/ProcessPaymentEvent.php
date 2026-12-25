@@ -8,6 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 
 /**
@@ -21,7 +22,16 @@ class ProcessPaymentEvent implements ShouldQueue
 
     public int $tries = 3;
 
+    /** @var array<int, int> */
+    public array $backoff = [10, 60, 300];
+
     public function __construct(public int $paymentId) {}
+
+    /** @return array<int, object> */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('payment-event:'.$this->paymentId))->expireAfter(120)];
+    }
 
     public function handle(PaymentEventRegistry $registry): void
     {

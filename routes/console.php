@@ -14,7 +14,6 @@ use App\Services\AnalyticsService;
 use App\Services\Bridge\BridgeService;
 use App\Services\Media\MediaLibrary;
 use App\Services\SettingsService;
-use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +23,6 @@ use Illuminate\Support\Facades\Schema;
 Artisan::command('hybridcore:media:scan', function (MediaLibrary $library) {
     $this->info('Added '.$library->scan().' image(s) to the media library.');
 })->purpose('Add images already on the public disk to the media library');
-
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
 
 // Query all active servers every 2 minutes. One job partitions them: the
 // Source/GoldSource servers are queried concurrently in a single batch, the
@@ -73,29 +68,35 @@ Schedule::call(function () {
     }
 })->everyMinute()->name('scheduled-backup-check')->withoutOverlapping();
 
+$batchedDelete = static function ($query): void {
+    do {
+        $deleted = (clone $query)->limit(5000)->delete();
+    } while ($deleted === 5000);
+};
+
 // Prune activity log entries older than 180 days — a security/audit trail,
 // so it gets longer retention than page_views rather than the same 90.
-Schedule::call(function () {
-    ActivityLog::where('created_at', '<', now()->subDays(180))->delete();
-})->daily()->name('prune-activity-log');
+Schedule::call(function () use ($batchedDelete) {
+    $batchedDelete(ActivityLog::where('created_at', '<', now()->subDays(180)));
+})->daily()->name('prune-activity-log')->withoutOverlapping();
 
 // Sign-in history holds IP addresses and browsers; the privacy policy keeps it
 // for 180 days like the activity log.
-Schedule::call(function () {
-    DB::table('login_histories')->where('created_at', '<', now()->subDays(180))->delete();
-})->daily()->name('prune-login-history');
+Schedule::call(function () use ($batchedDelete) {
+    $batchedDelete(DB::table('login_histories')->where('created_at', '<', now()->subDays(180)));
+})->daily()->name('prune-login-history')->withoutOverlapping();
 
 // Notifications by the "Retain notifications for" setting (Users & Access):
 // read ones go after N days, unread ones get twice as long so nobody loses
 // something they never saw.
-Schedule::call(function () {
+Schedule::call(function () use ($batchedDelete) {
     if (! Schema::hasTable('notifications')) {
         return;
     }
     $days = max(1, (int) app(SettingsService::class)->get('notif_retention_days', 90));
-    DB::table('notifications')->whereNotNull('read_at')->where('created_at', '<', now()->subDays($days))->delete();
-    DB::table('notifications')->whereNull('read_at')->where('created_at', '<', now()->subDays($days * 2))->delete();
-})->daily()->name('prune-notifications');
+    $batchedDelete(DB::table('notifications')->whereNotNull('read_at')->where('created_at', '<', now()->subDays($days)));
+    $batchedDelete(DB::table('notifications')->whereNull('read_at')->where('created_at', '<', now()->subDays($days * 2)));
+})->daily()->name('prune-notifications')->withoutOverlapping();
 
 // Look for a newer core release once a day and tell the administrators the
 // first time a given version shows up. Without this an update — including a
@@ -137,16 +138,32 @@ Schedule::call(function () {
 // Prune webhook delivery log entries older than 30 days — each row carries
 // a full JSON payload and every fired event adds one, with nothing else
 // bounding the table.
-Schedule::call(function () {
-    WebhookDelivery::where('created_at', '<', now()->subDays(30))->delete();
-})->daily()->name('prune-webhook-deliveries');
+Schedule::call(function () use ($batchedDelete) {
+    $batchedDelete(WebhookDelivery::where('created_at', '<', now()->subDays(30)));
+})->daily()->name('prune-webhook-deliveries')->withoutOverlapping();
 
 // Prune abandoned checkouts — a payment stuck pending days after creation
 // never got a webhook (buyer closed the tab, Stripe Checkout sessions expire
 // after 24h) and never will.
+Schedule::call(function () use ($batchedDelete) {
+    $batchedDelete(Payment::where('status', Payment::STATUS_PENDING)->where('created_at', '<', now()->subDays(2)));
+})->daily()->name('prune-abandoned-payments')->withoutOverlapping();
+
+// Prune GDPR user data export JSON files older than 48 hours so PII does not
+// accumulate indefinitely on disk.
 Schedule::call(function () {
-    Payment::where('status', Payment::STATUS_PENDING)->where('created_at', '<', now()->subDays(2))->delete();
-})->daily()->name('prune-abandoned-payments');
+    $dir = storage_path('app/exports');
+    if (! is_dir($dir)) {
+        return;
+    }
+
+    $cutoff = now()->subHours(48)->timestamp;
+    foreach (glob($dir.'/user_*.json') ?: [] as $file) {
+        if (filemtime($file) < $cutoff) {
+            @unlink($file);
+        }
+    }
+})->daily()->name('prune-data-exports')->withoutOverlapping();
 
 // Heartbeats for the admin System Health page — see SystemHealthController::checks().
 Schedule::call(function () {

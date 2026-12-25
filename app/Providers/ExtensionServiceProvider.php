@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureAppIsInstalled;
 use App\Http\Middleware\EnsureIsAdmin;
+use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Models\Extension;
 use App\Services\Auth\OAuthProviderRegistry;
 use App\Services\Extensions\ExtensionAutoloader;
@@ -66,6 +68,54 @@ class ExtensionServiceProvider extends ServiceProvider
 {
     /** path => {message, at} for enabled extensions that failed to boot. */
     public const BOOT_ERRORS_KEY = 'extensions.boot_errors';
+
+    /** Cached list of enabled extension descriptors (path + slug + metadata). */
+    public const ENABLED_CACHE_KEY = 'extensions.enabled_manifests';
+
+    /** @var list<array{path: string, slug: string, metadata: array<string, mixed>}>|null */
+    private static ?array $enabledMemo = null;
+
+    public static function clearEnabledCache(): void
+    {
+        self::$enabledMemo = null;
+        Cache::forget(self::ENABLED_CACHE_KEY);
+    }
+
+    /**
+     * Return cached enabled extension manifests without hitting Schema::hasTable()
+     * on every request. Invalidated automatically via Extension model events.
+     *
+     * @return list<array{path: string, slug: string, metadata: array<string, mixed>}>
+     */
+    public static function enabledManifests(): array
+    {
+        if (self::$enabledMemo !== null && ! app()->runningUnitTests()) {
+            return self::$enabledMemo;
+        }
+
+        try {
+            /** @var list<array{path: string, slug: string, metadata: array<string, mixed>}> $rows */
+            $rows = Cache::remember(self::ENABLED_CACHE_KEY, 300, static function (): array {
+                if (! Schema::hasTable('extensions')) {
+                    return [];
+                }
+
+                return Extension::where('enabled', true)
+                    ->get(['path', 'slug', 'metadata'])
+                    ->map(static fn (Extension $ext): array => [
+                        'path' => (string) $ext->path,
+                        'slug' => (string) $ext->slug,
+                        'metadata' => is_array($ext->metadata) ? $ext->metadata : [],
+                    ])
+                    ->values()
+                    ->all();
+            });
+
+            return self::$enabledMemo = $rows;
+        } catch (Throwable) {
+            return [];
+        }
+    }
 
     public function register(): void
     {
@@ -165,52 +215,54 @@ class ExtensionServiceProvider extends ServiceProvider
 
     private function bootEnabledExtensions(ExtensionRegistry $registry): void
     {
-        try {
-            if (! Schema::hasTable('extensions')) {
-                return;
-            }
+        $enabled = self::enabledManifests();
 
-            $enabled = Extension::where('enabled', true)->get();
-        } catch (Throwable) {
-            return; // No DB during install — extensions simply don't load.
+        if ($enabled === []) {
+            return;
         }
 
         $bootErrors = Cache::get(self::BOOT_ERRORS_KEY, []);
         $before = $bootErrors;
+        $routesLoaded = false;
 
         foreach ($enabled as $extension) {
-            $base = base_path('extensions/'.$extension->path);
+            $extPath = $extension['path'];
+            $base = base_path('extensions/'.$extPath);
 
             if (! is_dir($base)) {
-                $bootErrors[$extension->path] = ['message' => 'Extension folder is missing on disk.', 'at' => now()->toIso8601String()];
+                $bootErrors[$extPath] = ['message' => 'Extension folder is missing on disk.', 'at' => now()->toIso8601String()];
 
                 continue;
             }
 
-            $manifest = $extension->metadata ?? [];
+            $manifest = $extension['metadata'];
 
             try {
                 ExtensionAutoloader::register($base, $manifest);
-                $this->loadExtensionRoutes($base, $manifest);
-                $this->loadExtensionMigrations($base, $manifest);
+                if (! $this->app->routesAreCached() && $this->loadExtensionRoutes($base, $manifest)) {
+                    $routesLoaded = true;
+                }
+                if ($this->app->runningInConsole()) {
+                    $this->loadExtensionMigrations($base, $manifest);
+                    $this->loadExtensionSchedule($base, $manifest);
+                    $this->registerExtensionCommands($manifest);
+                }
                 $this->loadExtensionTranslations($base, $manifest);
                 $this->loadExtensionConfig($base, $manifest);
                 $this->loadExtensionViews($base, $manifest);
-                $this->loadExtensionSchedule($base, $manifest);
-                $this->registerExtensionCommands($manifest);
                 $this->registerExtensionProvider($base, $manifest);
-                unset($bootErrors[$extension->path]);
+                unset($bootErrors[$extPath]);
             } catch (Throwable $e) {
                 // A broken extension must never take down the platform.
                 // Log class + message only — never manifest values.
                 Log::warning('Extension failed to boot', [
-                    'path' => $extension->path,
+                    'path' => $extPath,
                     'exception' => $e::class,
                     'message' => $e->getMessage(),
                 ]);
 
                 // Surfaced on Admin > Extensions so a broken extension isn't silent.
-                $bootErrors[$extension->path] = [
+                $bootErrors[$extPath] = [
                     'message' => $e::class.': '.Str::limit($e->getMessage(), 300),
                     'at' => now()->toIso8601String(),
                 ];
@@ -219,7 +271,7 @@ class ExtensionServiceProvider extends ServiceProvider
             }
         }
 
-        $stillEnabled = $enabled->pluck('path')->all();
+        $stillEnabled = array_column($enabled, 'path');
         $bootErrors = array_intersect_key($bootErrors, array_flip($stillEnabled));
 
         // Compared by message: "at" differs on every request while it stays broken.
@@ -228,10 +280,11 @@ class ExtensionServiceProvider extends ServiceProvider
         }
 
         // Route names are assigned fluently after add(); refresh the lookup
-        // tables so named extension routes resolve even when extensions are
-        // (re)booted after the application has already booted.
-        $this->app['router']->getRoutes()->refreshNameLookups();
-        $this->app['router']->getRoutes()->refreshActionLookups();
+        // tables only when at least one extension actually registered routes.
+        if ($routesLoaded) {
+            $this->app['router']->getRoutes()->refreshNameLookups();
+            $this->app['router']->getRoutes()->refreshActionLookups();
+        }
 
         unset($registry);
     }
@@ -259,18 +312,21 @@ class ExtensionServiceProvider extends ServiceProvider
     }
 
     /** @param array<string, mixed> $manifest */
-    private function loadExtensionRoutes(string $base, array $manifest): void
+    private function loadExtensionRoutes(string $base, array $manifest): bool
     {
         $routes = $manifest['routes'] ?? [];
+        $loaded = false;
 
         if (isset($routes['web']) && $this->isInside($base, $base.'/'.$routes['web'])) {
             Route::middleware('web')->group($base.'/'.$routes['web']);
+            $loaded = true;
         }
 
         if (isset($routes['admin']) && $this->isInside($base, $base.'/'.$routes['admin'])) {
-            Route::middleware(['web', 'auth', EnsureIsAdmin::class])
+            Route::middleware(['web', EnsureAppIsInstalled::class, 'auth', EnsureIsAdmin::class, EnsureTwoFactorEnabled::class])
                 ->prefix('admin')
                 ->group($base.'/'.$routes['admin']);
+            $loaded = true;
         }
 
         // Stateless JSON routes under /api — auth is the extension's choice
@@ -279,7 +335,10 @@ class ExtensionServiceProvider extends ServiceProvider
             Route::middleware('api')
                 ->prefix('api')
                 ->group($base.'/'.$routes['api']);
+            $loaded = true;
         }
+
+        return $loaded;
     }
 
     /**
@@ -338,7 +397,11 @@ class ExtensionServiceProvider extends ServiceProvider
         }
     }
 
-    /** Namespace slug shared by lang/config/views: "hybridcore/store" -> "store". */
+    /**
+     * Namespace slug shared by lang/config/views: "hybridcore/store" -> "store".
+     *
+     * @param  array<string, mixed>  $manifest
+     */
     private function namespaceSlug(array $manifest): string
     {
         return is_string($manifest['lang_namespace'] ?? null) && $manifest['lang_namespace'] !== ''
@@ -412,11 +475,7 @@ class ExtensionServiceProvider extends ServiceProvider
             return;
         }
 
-        $namespace = is_string($manifest['lang_namespace'] ?? null) && $manifest['lang_namespace'] !== ''
-            ? $manifest['lang_namespace']
-            : (string) str(($manifest['slug'] ?? 'extension'))->afterLast('-')->afterLast('/');
-
-        $this->loadTranslationsFrom($path, $namespace);
+        $this->loadTranslationsFrom($path, $this->namespaceSlug($manifest));
     }
 
     /** Path traversal guard: resolved path must stay inside the extension dir. */
@@ -425,6 +484,10 @@ class ExtensionServiceProvider extends ServiceProvider
         $real = realpath($path);
         $realBase = realpath($base);
 
-        return $real !== false && $realBase !== false && str_starts_with($real, $realBase);
+        if ($real === false || $realBase === false) {
+            return false;
+        }
+
+        return $real === $realBase || str_starts_with($real, $realBase.DIRECTORY_SEPARATOR);
     }
 }

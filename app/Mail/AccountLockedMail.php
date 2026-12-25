@@ -16,6 +16,7 @@ class AccountLockedMail extends TemplatedMailable
         return 'account_locked';
     }
 
+    /** @return array<string, mixed> */
     protected function templateVars(): array
     {
         return [

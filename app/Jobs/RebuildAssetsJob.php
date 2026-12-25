@@ -6,6 +6,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -33,6 +34,12 @@ class RebuildAssetsJob implements ShouldQueue
 
     public int $tries = 2;
 
+    /** @return array<int, object> */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('assets-rebuild'))->expireAfter(960)];
+    }
+
     /**
      * Vite empties its output directory before writing new assets. If the
      * build fails partway through — most commonly because a new dependency
@@ -46,7 +53,7 @@ class RebuildAssetsJob implements ShouldQueue
         Cache::put('assets.rebuild_status', 'building', now()->addHour());
 
         $dirs = [public_path('build'), base_path('bootstrap/ssr')];
-        $backupDir = storage_path('app/asset-rebuild-backup');
+        $backupDir = storage_path('app/asset-rebuild-backup-'.uniqid('', true));
 
         $this->snapshot($dirs, $backupDir);
 

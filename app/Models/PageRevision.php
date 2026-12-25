@@ -30,6 +30,7 @@ class PageRevision extends Model
         return ['blocks' => 'array'];
     }
 
+    /** @return BelongsTo<Page, $this> */
     public function page(): BelongsTo
     {
         return $this->belongsTo(Page::class);

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Process;
+
 class DatabaseBackupService
 {
     private const FILENAME_PREFIX = 'hybridcore-db-';
@@ -26,7 +28,11 @@ class DatabaseBackupService
         return ($found && is_executable($found)) ? $found : null;
     }
 
-    /** Run mysqldump and save to storage/app/backups/. Shared by the manual button and the scheduled job. */
+    /**
+     * Run mysqldump and save to storage/app/backups/. Shared by the manual button and the scheduled job.
+     *
+     * @return array{ok: bool, filename?: string, error?: string}
+     */
     public function create(): array
     {
         $mysqldump = $this->findMysqldump();
@@ -34,12 +40,13 @@ class DatabaseBackupService
             return ['ok' => false, 'error' => 'mysqldump not found on this server.'];
         }
 
-        $db = config('database.connections.mysql');
-        $host = $db['host'] ?? '127.0.0.1';
-        $port = $db['port'] ?? 3306;
-        $dbname = $db['database'] ?? '';
-        $user = $db['username'] ?? 'root';
-        $password = $db['password'] ?? '';
+        $connection = (string) config('database.default', 'mysql');
+        $db = (array) (config("database.connections.{$connection}") ?? config('database.connections.mysql', []));
+        $host = (string) ($db['host'] ?? '127.0.0.1');
+        $port = (int) ($db['port'] ?? 3306);
+        $dbname = (string) ($db['database'] ?? '');
+        $user = (string) ($db['username'] ?? 'root');
+        $password = (string) ($db['password'] ?? '');
 
         $dir = storage_path('app/backups');
         if (! is_dir($dir)) {
@@ -49,26 +56,23 @@ class DatabaseBackupService
         $filename = self::FILENAME_PREFIX.now()->format('Y-m-d-His').'.sql';
         $filepath = $dir.'/'.$filename;
 
-        // Write a temporary .cnf to avoid password in the process list
-        $cnf = tempnam(sys_get_temp_dir(), 'mysqldump_');
-        file_put_contents($cnf, "[client]\npassword=".addslashes($password)."\n");
-        chmod($cnf, 0600);
+        // Pass MYSQL_PWD in the child process environment so the password never
+        // appears in argv/ps output and never needs a temporary .cnf file on disk.
+        $result = Process::env(['MYSQL_PWD' => $password])
+            ->timeout(600)
+            ->run([
+                $mysqldump,
+                '-h', $host,
+                '-P', (string) $port,
+                '-u', $user,
+                '--single-transaction',
+                '--routines',
+                '--triggers',
+                '--result-file='.$filepath,
+                $dbname,
+            ]);
 
-        $cmd = sprintf(
-            '%s --defaults-extra-file=%s -h %s -P %d -u %s --single-transaction --routines --triggers %s > %s 2>&1',
-            escapeshellcmd($mysqldump),
-            escapeshellarg($cnf),
-            escapeshellarg($host),
-            (int) $port,
-            escapeshellarg($user),
-            escapeshellarg($dbname),
-            escapeshellarg($filepath)
-        );
-
-        exec($cmd, $output, $exitCode);
-        unlink($cnf);
-
-        if ($exitCode !== 0 || ! file_exists($filepath) || filesize($filepath) === 0) {
+        if (! $result->successful() || ! file_exists($filepath) || filesize($filepath) === 0) {
             @unlink($filepath);
 
             return ['ok' => false, 'error' => 'mysqldump failed. Check server logs.'];
@@ -77,7 +81,6 @@ class DatabaseBackupService
         return ['ok' => true, 'filename' => $filename];
     }
 
-    /** Delete the oldest database backups beyond $keep. Returns how many were deleted. */
     /**
      * Load a backup made by create() back into the database. Only file names
      * from storage/app/backups are accepted.
@@ -104,28 +107,31 @@ class DatabaseBackupService
             return ['ok' => false, 'error' => 'The mysql client was not found on this server.'];
         }
 
-        $db = config('database.connections.'.config('database.default'));
+        $db = (array) config('database.connections.'.config('database.default'));
 
-        // Same as create(): the password goes through a private file, never the process list.
-        $cnf = tempnam(sys_get_temp_dir(), 'mysql_');
-        file_put_contents($cnf, "[client]\npassword=".addslashes((string) ($db['password'] ?? ''))."\n");
-        chmod($cnf, 0600);
+        $input = fopen($filepath, 'rb');
+        if ($input === false) {
+            return ['ok' => false, 'error' => 'Could not open backup file for reading.'];
+        }
 
-        $cmd = sprintf(
-            '%s --defaults-extra-file=%s -h %s -P %d -u %s %s < %s 2>&1',
-            escapeshellcmd($mysql),
-            escapeshellarg($cnf),
-            escapeshellarg((string) ($db['host'] ?? '127.0.0.1')),
-            (int) ($db['port'] ?? 3306),
-            escapeshellarg((string) ($db['username'] ?? 'root')),
-            escapeshellarg((string) ($db['database'] ?? '')),
-            escapeshellarg($filepath)
-        );
+        try {
+            $result = Process::env(['MYSQL_PWD' => (string) ($db['password'] ?? '')])
+                ->input($input)
+                ->timeout(600)
+                ->run([
+                    $mysql,
+                    '-h', (string) ($db['host'] ?? '127.0.0.1'),
+                    '-P', (string) ((int) ($db['port'] ?? 3306)),
+                    '-u', (string) ($db['username'] ?? 'root'),
+                    (string) ($db['database'] ?? ''),
+                ]);
+        } finally {
+            fclose($input);
+        }
 
-        exec($cmd, $output, $exitCode);
-        unlink($cnf);
-
-        return $exitCode === 0 ? ['ok' => true] : ['ok' => false, 'error' => 'mysql could not load the backup: '.mb_substr(implode("\n", $output), 0, 500)];
+        return $result->successful()
+            ? ['ok' => true]
+            : ['ok' => false, 'error' => 'mysql could not load the backup: '.mb_substr(trim($result->errorOutput() ?: $result->output()), 0, 500)];
     }
 
     public function prune(int $keep): int

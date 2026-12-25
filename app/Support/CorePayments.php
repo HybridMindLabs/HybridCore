@@ -32,8 +32,11 @@ class CorePayments
 
             // Guests (nullable user_id, e.g. a guest Donation) have no account
             // to notify or list a receipt for — the Payment/Invoice rows still
-            // exist and are visible to admins in the ledger.
-            $payment->user?->notify(new PaymentReceiptNotification($payment, $invoice));
+            // exist and are visible to admins in the ledger. Only send once when
+            // the invoice is first created so job retries don't duplicate emails.
+            if ($invoice->wasRecentlyCreated) {
+                $payment->user?->notify(new PaymentReceiptNotification($payment, $invoice));
+            }
         });
 
         $registry->accountTabs()->register(

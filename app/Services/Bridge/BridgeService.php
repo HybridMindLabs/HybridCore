@@ -44,6 +44,9 @@ class BridgeService
     /** How long raw events are kept before pruning (days). */
     public const EVENT_RETENTION_DAYS = 30;
 
+    /** @var array<string, ?Server> Request-scoped token resolution memo. */
+    private array $resolvedServers = [];
+
     // ── Tokens ───────────────────────────────────────────────────
 
     /**
@@ -59,6 +62,8 @@ class BridgeService
             'bridge_enabled' => true,
         ])->save();
 
+        $this->resolvedServers = [];
+
         return $plain;
     }
 
@@ -68,6 +73,8 @@ class BridgeService
             'bridge_token_hash' => null,
             'bridge_enabled' => false,
         ])->save();
+
+        $this->resolvedServers = [];
     }
 
     /** Resolve a bearer token to its server, or null when invalid/disabled. */
@@ -77,7 +84,12 @@ class BridgeService
             return null;
         }
 
-        return Server::where('bridge_token_hash', hash('sha256', $bearer))
+        $hash = hash('sha256', $bearer);
+        if (array_key_exists($hash, $this->resolvedServers)) {
+            return $this->resolvedServers[$hash];
+        }
+
+        return $this->resolvedServers[$hash] = Server::where('bridge_token_hash', $hash)
             ->where('bridge_enabled', true)
             ->where('is_active', true)
             ->first();
@@ -120,7 +132,7 @@ class BridgeService
     /** Broadcast a chat message in the game server. */
     public function queueSay(Server $server, string $message, string $source = 'core'): ServerCommand
     {
-        $sanitized = str_replace('"', '\"', trim($message));
+        $sanitized = $this->sanitizeConsoleArg($message);
 
         return $this->queue($server, "say \"{$sanitized}\"", $source);
     }
@@ -128,14 +140,21 @@ class BridgeService
     /** Kick a player from the game server by name, userid, or steamid. */
     public function queueKick(Server $server, string $target, string $reason = '', string $source = 'core'): ServerCommand
     {
-        $target = trim($target);
-        $reason = trim($reason);
+        $target = $this->sanitizeConsoleArg($target);
+        $reason = $this->sanitizeConsoleArg($reason);
 
         $command = $reason !== ''
             ? "kick \"{$target}\" \"{$reason}\""
             : "kick \"{$target}\"";
 
         return $this->queue($server, $command, $source);
+    }
+
+    private function sanitizeConsoleArg(string $value): string
+    {
+        $value = str_replace([';', '"'], ['', '\"'], trim($value));
+
+        return preg_replace('/[\x00-\x1F\x7F]/', '', $value) ?? $value;
     }
 
     /**
@@ -147,17 +166,28 @@ class BridgeService
     {
         $lastSeen = $server->bridge_last_seen_at;
 
+        $counts = $server->bridgeCommands()
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_commands, '
+                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS delivered_commands, '
+                .'SUM(CASE WHEN status = ? AND acked_at >= ? THEN 1 ELSE 0 END) AS acked_today',
+                [
+                    ServerCommand::STATUS_PENDING,
+                    ServerCommand::STATUS_DELIVERED,
+                    ServerCommand::STATUS_ACKED,
+                    now()->startOfDay(),
+                ],
+            )
+            ->first();
+
         return [
             'bridge_enabled' => (bool) $server->bridge_enabled,
             'has_token' => $server->bridge_token_hash !== null,
             'last_seen_at' => $lastSeen?->toIso8601String(),
             'is_connected' => $lastSeen !== null && $lastSeen->diffInMinutes(now()) <= 5,
-            'pending_commands' => $server->bridgeCommands()->where('status', ServerCommand::STATUS_PENDING)->count(),
-            'delivered_commands' => $server->bridgeCommands()->where('status', ServerCommand::STATUS_DELIVERED)->count(),
-            'acked_today' => $server->bridgeCommands()
-                ->where('status', ServerCommand::STATUS_ACKED)
-                ->where('acked_at', '>=', now()->startOfDay())
-                ->count(),
+            'pending_commands' => (int) ($counts?->getAttribute('pending_commands') ?? 0),
+            'delivered_commands' => (int) ($counts?->getAttribute('delivered_commands') ?? 0),
+            'acked_today' => (int) ($counts?->getAttribute('acked_today') ?? 0),
         ];
     }
 
@@ -192,12 +222,20 @@ class BridgeService
                 ->lockForUpdate()
                 ->get();
 
-            foreach ($batch as $command) {
-                $command->update([
+            if ($batch->isNotEmpty()) {
+                $now = now();
+                ServerCommand::whereIn('id', $batch->pluck('id')->all())->update([
                     'status' => ServerCommand::STATUS_DELIVERED,
-                    'delivered_at' => now(),
-                    'attempts' => $command->attempts + 1,
+                    'delivered_at' => $now,
+                    'attempts' => DB::raw('attempts + 1'),
+                    'updated_at' => $now,
                 ]);
+
+                foreach ($batch as $command) {
+                    $command->status = ServerCommand::STATUS_DELIVERED;
+                    $command->delivered_at = $now;
+                    $command->attempts++;
+                }
             }
 
             return $batch;

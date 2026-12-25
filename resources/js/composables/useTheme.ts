@@ -1,31 +1,38 @@
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 
 type Theme = 'dark' | 'light';
 
 const theme = ref<Theme>('dark');
 
-export function useTheme() {
-    function applyTheme(t: Theme) {
-        if (t === 'dark') {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-        }
+function applyTheme(t: Theme) {
+    if (typeof document === 'undefined') return;
+    if (t === 'dark') {
+        document.documentElement.classList.add('dark');
+    } else {
+        document.documentElement.classList.remove('dark');
     }
+}
 
+export function useTheme() {
     function init() {
-        const stored = localStorage.getItem('hc-theme') as Theme | null;
-        theme.value = stored === 'light' ? 'light' : 'dark';
+        try {
+            const stored = localStorage.getItem('hc-theme') as Theme | null;
+            theme.value = stored === 'light' ? 'light' : 'dark';
+        } catch {
+            theme.value = 'dark';
+        }
         applyTheme(theme.value);
     }
 
     function toggle() {
         theme.value = theme.value === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('hc-theme', theme.value);
+        try {
+            localStorage.setItem('hc-theme', theme.value);
+        } catch {
+            // Storage unavailable (private mode / quota).
+        }
         applyTheme(theme.value);
     }
-
-    watch(theme, applyTheme);
 
     return { theme, toggle, init };
 }

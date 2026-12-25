@@ -77,7 +77,11 @@ trait LogsActivity
         return app()->runningInConsole() || request()->routeIs('admin.*');
     }
 
-    /** Attributes whose churn isn't an admin decision (timestamps, presence, counters). */
+    /**
+     * Attributes whose churn isn't an admin decision (timestamps, presence, counters).
+     *
+     * @return array<int, string>
+     */
     protected static function getActivityLogIgnoredAttributes(): array
     {
         return [];

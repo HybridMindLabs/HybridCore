@@ -68,15 +68,17 @@ class LoginController extends Controller
         }
 
         $request->session()->regenerate();
-        $this->security->recordLogin($user, $request);
-        app(HookRegistry::class)->fire(Hooks::USER_LOGIN, $user);
 
         if ($user->hasTwoFactorEnabled()) {
             $request->session()->put('2fa_user_id', $user->id);
+            $request->session()->put('2fa_remember', $request->boolean('remember'));
             Auth::logout();
 
             return redirect()->route('auth.2fa.challenge');
         }
+
+        $this->security->recordLogin($user, $request);
+        app(HookRegistry::class)->fire(Hooks::USER_LOGIN, $user);
 
         return redirect()->intended(route('account.index'));
     }

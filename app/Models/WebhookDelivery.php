@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\WebhookDeliveryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class WebhookDelivery extends Model
 {
+    /** @use HasFactory<WebhookDeliveryFactory> */
     use HasFactory;
 
     const UPDATED_AT = null;
@@ -38,6 +40,7 @@ class WebhookDelivery extends Model
         ];
     }
 
+    /** @return BelongsTo<WebhookEndpoint, $this> */
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(WebhookEndpoint::class, 'webhook_endpoint_id');

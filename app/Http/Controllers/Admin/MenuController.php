@@ -85,7 +85,7 @@ class MenuController extends Controller
     {
         $data = $request->validate([
             'label' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'string', 'max:500'],
+            'url' => ['required', 'string', 'max:500', 'regex:#^(https?://|/|\#)#i'],
             'target' => ['nullable', Rule::in(['_self', '_blank'])],
             'parent_id' => ['nullable', 'integer', Rule::exists('menu_items', 'id')->where('menu_id', $menu->id)],
         ]);
@@ -111,7 +111,7 @@ class MenuController extends Controller
 
         $data = $request->validate([
             'label' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'string', 'max:500'],
+            'url' => ['required', 'string', 'max:500', 'regex:#^(https?://|/|\#)#i'],
             'target' => ['nullable', Rule::in(['_self', '_blank'])],
             'parent_id' => ['nullable', 'integer', Rule::exists('menu_items', 'id')->where('menu_id', $menu->id)],
         ]);
@@ -132,7 +132,7 @@ class MenuController extends Controller
             'items' => ['required', 'array'],
             'items.*.id' => ['required', 'integer'],
             'items.*.sort' => ['required', 'integer'],
-            'items.*.parent_id' => ['nullable', 'integer'],
+            'items.*.parent_id' => ['nullable', 'integer', Rule::exists('menu_items', 'id')->where('menu_id', $menu->id)],
         ])['items'];
 
         foreach ($items as $row) {

@@ -73,6 +73,7 @@ class NewsCategoryController extends Controller
         return redirect()->route('admin.news.categories.index')->with('success', 'Category deleted.');
     }
 
+    /** @return array<string, mixed> */
     private function validated(Request $request, ?NewsCategory $cat = null): array
     {
         return $request->validate([

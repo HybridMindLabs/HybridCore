@@ -26,6 +26,10 @@ class EmailLogService
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, EmailLog>
+     */
     public function paginate(array $filters = [], int $perPage = 50): LengthAwarePaginator
     {
         $query = EmailLog::with('user')->latest();

@@ -13,6 +13,8 @@ use App\Services\Payments\Contracts\PaymentWebhookEvent;
 use App\Services\Payments\PaymentManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Inbound webhook delivery from a payment gateway.
@@ -29,7 +31,16 @@ class PaymentWebhookController extends Controller
 
     public function __invoke(Request $request, string $gateway): JsonResponse
     {
-        $event = $this->payments->driver($gateway)->parseWebhook($request);
+        $gatewayConfig = config("payments.gateways.{$gateway}");
+        if (! is_array($gatewayConfig) || ($gatewayConfig['enabled'] ?? false) !== true) {
+            return response()->json(['error' => 'Gateway not enabled'], 404);
+        }
+
+        try {
+            $event = $this->payments->driver($gateway)->parseWebhook($request);
+        } catch (InvalidArgumentException) {
+            return response()->json(['error' => 'Unknown gateway'], 404);
+        }
 
         if ($event === null) {
             return response()->json(['error' => 'Invalid webhook'], 400);
@@ -50,42 +61,81 @@ class PaymentWebhookController extends Controller
 
     private function handlePayment(PaymentWebhookEvent $event, string $gateway): void
     {
-        $payment = Payment::where('gateway', $gateway)->where('external_id', $event->externalId)->first();
+        DB::transaction(function () use ($event, $gateway): void {
+            $payment = null;
+            if ($event->externalId !== '') {
+                $payment = Payment::where('gateway', $gateway)
+                    ->where('external_id', $event->externalId)
+                    ->lockForUpdate()
+                    ->first();
+            }
 
-        if ($payment === null) {
-            return;
-        }
+            if ($payment === null && $event->referenceId !== null && ctype_digit((string) $event->referenceId)) {
+                $payment = Payment::where('gateway', $gateway)
+                    ->whereKey((int) $event->referenceId)
+                    ->lockForUpdate()
+                    ->first();
+            }
 
-        $statusChanged = $payment->status !== $event->status;
+            if ($payment === null) {
+                return;
+            }
 
-        $payment->update(['status' => $event->status, 'metadata' => $event->rawPayload]);
+            // Never allow delayed webhooks to revert a terminal refunded state.
+            if ($payment->status === Payment::STATUS_REFUNDED && $event->status !== Payment::STATUS_REFUNDED) {
+                return;
+            }
 
-        if ($statusChanged) {
-            ProcessPaymentEvent::dispatch($payment->id);
-        }
+            // Never allow a delayed failed webhook to overwrite an already-paid payment.
+            if ($payment->status === Payment::STATUS_PAID && $event->status === Payment::STATUS_FAILED) {
+                return;
+            }
 
-        if ($statusChanged && $event->status === Payment::STATUS_FAILED) {
-            app(AdminNotifier::class)->send('payment_failed', new SystemNotification(
-                message: "Payment #{$payment->id} failed (".number_format($payment->amount / 100, 2).' '.strtoupper($payment->currency).", {$gateway})",
-                level: 'danger',
-                actionUrl: route('admin.payments.index', ['search' => '#'.$payment->id]),
-                actionLabel: 'View payment',
-            ));
-        }
+            $statusChanged = $payment->status !== $event->status;
+
+            $updates = [
+                'status' => $event->status,
+                'metadata' => $event->rawPayload,
+            ];
+            if ($payment->external_id === null && $event->externalId !== '') {
+                $updates['external_id'] = $event->externalId;
+            }
+
+            $payment->update($updates);
+
+            if ($statusChanged) {
+                $paymentId = $payment->id;
+                DB::afterCommit(static fn () => ProcessPaymentEvent::dispatch($paymentId));
+            }
+
+            if ($statusChanged && $event->status === Payment::STATUS_FAILED) {
+                $message = "Payment #{$payment->id} failed (".number_format($payment->amount / 100, 2).' '.strtoupper($payment->currency).", {$gateway})";
+                $actionUrl = route('admin.payments.index', ['search' => '#'.$payment->id]);
+                DB::afterCommit(static fn () => app(AdminNotifier::class)->send('payment_failed', new SystemNotification(
+                    message: $message,
+                    level: 'danger',
+                    actionUrl: $actionUrl,
+                    actionLabel: 'View payment',
+                )));
+            }
+        });
     }
 
     /** Fires once, when checkout actually completes — this is where external_id first exists. */
     private function handleSubscriptionCreated(PaymentWebhookEvent $event, string $gateway): void
     {
-        $subscription = Subscription::find($event->referenceId);
+        DB::transaction(function () use ($event, $gateway): void {
+            $subscription = Subscription::whereKey($event->referenceId)->lockForUpdate()->first();
 
-        if ($subscription === null || $subscription->external_id === $event->externalId) {
-            return; // not found, or a duplicate delivery already processed
-        }
+            if ($subscription === null || $subscription->external_id === $event->externalId) {
+                return; // not found, or a duplicate delivery already processed
+            }
 
-        $subscription->update(['gateway' => $gateway, 'external_id' => $event->externalId, 'status' => Subscription::STATUS_ACTIVE]);
+            $subscription->update(['gateway' => $gateway, 'external_id' => $event->externalId, 'status' => Subscription::STATUS_ACTIVE]);
 
-        ProcessSubscriptionEvent::dispatch($subscription->id, 'created');
+            $subscriptionId = $subscription->id;
+            DB::afterCommit(static fn () => ProcessSubscriptionEvent::dispatch($subscriptionId, 'created'));
+        });
     }
 
     /**
@@ -95,68 +145,94 @@ class PaymentWebhookController extends Controller
      */
     private function handleSubscriptionRenewed(PaymentWebhookEvent $event, string $gateway): void
     {
-        $subscription = Subscription::where('gateway', $gateway)->where('external_id', $event->externalId)->first();
+        DB::transaction(function () use ($event, $gateway): void {
+            $subscription = Subscription::where('gateway', $gateway)
+                ->where('external_id', $event->externalId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($subscription === null) {
-            return;
-        }
+            if ($subscription === null) {
+                return;
+            }
 
-        $payment = Payment::firstOrCreate(
-            ['gateway' => $gateway, 'external_id' => $event->referenceId],
-            [
-                'payable_type' => $subscription->payable_type,
-                'payable_id' => $subscription->payable_id,
-                'subscription_id' => $subscription->id,
-                'user_id' => $subscription->user_id,
-                'amount' => $event->amount,
-                'currency' => $event->currency,
-                'status' => Payment::STATUS_PAID,
-                'metadata' => $event->rawPayload,
-            ],
-        );
+            $payment = Payment::firstOrCreate(
+                ['gateway' => $gateway, 'external_id' => $event->referenceId],
+                [
+                    'payable_type' => $subscription->payable_type,
+                    'payable_id' => $subscription->payable_id,
+                    'subscription_id' => $subscription->id,
+                    'user_id' => $subscription->user_id,
+                    'amount' => $event->amount,
+                    'currency' => $event->currency,
+                    'status' => Payment::STATUS_PAID,
+                    'metadata' => $event->rawPayload,
+                ],
+            );
 
-        if ($payment->wasRecentlyCreated) {
-            ProcessPaymentEvent::dispatch($payment->id);
-            ProcessSubscriptionEvent::dispatch($subscription->id, 'renewed');
-        }
+            if ($payment->wasRecentlyCreated) {
+                $paymentId = $payment->id;
+                $subscriptionId = $subscription->id;
+                DB::afterCommit(static function () use ($paymentId, $subscriptionId): void {
+                    ProcessPaymentEvent::dispatch($paymentId);
+                    ProcessSubscriptionEvent::dispatch($subscriptionId, 'renewed');
+                });
+            }
+        });
     }
 
     private function handleSubscriptionPastDue(PaymentWebhookEvent $event, string $gateway): void
     {
-        $subscription = Subscription::where('gateway', $gateway)->where('external_id', $event->externalId)->first();
+        DB::transaction(function () use ($event, $gateway): void {
+            $subscription = Subscription::where('gateway', $gateway)
+                ->where('external_id', $event->externalId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($subscription === null || $subscription->status === Subscription::STATUS_PAST_DUE) {
-            return;
-        }
+            if ($subscription === null || $subscription->status === Subscription::STATUS_PAST_DUE || $subscription->status === Subscription::STATUS_CANCELED) {
+                return;
+            }
 
-        $subscription->update(['status' => Subscription::STATUS_PAST_DUE]);
-        ProcessSubscriptionEvent::dispatch($subscription->id, 'past_due');
+            $subscription->update(['status' => Subscription::STATUS_PAST_DUE]);
+            $subscriptionId = $subscription->id;
+            DB::afterCommit(static fn () => ProcessSubscriptionEvent::dispatch($subscriptionId, 'past_due'));
+        });
     }
 
     /** Metadata sync only (current_period_end / cancel_at_period_end) — never touches status. */
     private function handleSubscriptionUpdated(PaymentWebhookEvent $event, string $gateway): void
     {
-        $subscription = Subscription::where('gateway', $gateway)->where('external_id', $event->externalId)->first();
+        DB::transaction(function () use ($event, $gateway): void {
+            $subscription = Subscription::where('gateway', $gateway)
+                ->where('external_id', $event->externalId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($subscription === null) {
-            return;
-        }
+            if ($subscription === null) {
+                return;
+            }
 
-        $subscription->update([
-            'current_period_end' => $event->currentPeriodEnd,
-            'cancel_at_period_end' => $event->cancelAtPeriodEnd ?? $subscription->cancel_at_period_end,
-        ]);
+            $subscription->update([
+                'current_period_end' => $event->currentPeriodEnd,
+                'cancel_at_period_end' => $event->cancelAtPeriodEnd ?? $subscription->cancel_at_period_end,
+            ]);
+        });
     }
 
     private function handleSubscriptionCanceled(PaymentWebhookEvent $event, string $gateway): void
     {
-        $subscription = Subscription::where('gateway', $gateway)->where('external_id', $event->externalId)->first();
+        DB::transaction(function () use ($event, $gateway): void {
+            $subscription = Subscription::where('gateway', $gateway)
+                ->where('external_id', $event->externalId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($subscription === null || $subscription->status === Subscription::STATUS_CANCELED) {
-            return;
-        }
+            if ($subscription === null || $subscription->status === Subscription::STATUS_CANCELED) {
+                return;
+            }
 
-        $subscription->update(['status' => Subscription::STATUS_CANCELED]);
-        ProcessSubscriptionEvent::dispatch($subscription->id, 'canceled');
+            $subscription->update(['status' => Subscription::STATUS_CANCELED]);
+            $subscriptionId = $subscription->id;
+            DB::afterCommit(static fn () => ProcessSubscriptionEvent::dispatch($subscriptionId, 'canceled'));
+        });
     }
 }

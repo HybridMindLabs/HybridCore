@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\WebhookEndpoint;
 use App\Services\Webhooks\DiscordWebhookFormatter;
+use App\Support\HostSafety;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -44,6 +45,12 @@ class DeliverWebhookJob implements ShouldQueue
             return;
         }
 
+        if (! HostSafety::isSafePublicUrl($endpoint->url)) {
+            $this->recordDelivery($endpoint, false, null, 'Blocked: target URL is not a safe public host.');
+
+            return;
+        }
+
         $isDiscord = DiscordWebhookFormatter::isDiscord($endpoint->url);
 
         if ($isDiscord) {
@@ -66,6 +73,7 @@ class DeliverWebhookJob implements ShouldQueue
         try {
             $response = Http::withBody($body, 'application/json')
                 ->withHeaders($headers)
+                ->withOptions(['allow_redirects' => false])
                 ->timeout(10)
                 ->post($endpoint->url);
         } catch (ConnectionException $e) {

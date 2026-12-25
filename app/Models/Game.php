@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\LogsActivity;
+use Database\Factories\GameFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -56,6 +57,7 @@ use Illuminate\Support\Carbon;
  */
 class Game extends Model
 {
+    /** @use HasFactory<GameFactory> */
     use HasFactory, LogsActivity;
 
     protected $fillable = [
@@ -145,16 +147,19 @@ class Game extends Model
         return asset("images/maps/{$gameSlug}/".basename($files[0]));
     }
 
+    /** @return HasMany<Server, $this> */
     public function servers(): HasMany
     {
         return $this->hasMany(Server::class);
     }
 
+    /** @return HasMany<Server, $this> */
     public function activeServers(): HasMany
     {
         return $this->hasMany(Server::class)->where('is_active', true);
     }
 
+    /** @return HasManyThrough<ServerSnapshot, Server, $this> */
     public function snapshots(): HasManyThrough
     {
         return $this->hasManyThrough(ServerSnapshot::class, Server::class);

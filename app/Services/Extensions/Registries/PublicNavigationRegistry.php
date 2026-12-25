@@ -83,6 +83,8 @@ class PublicNavigationRegistry
     /**
      * The line under a link in a dropdown: its own, or core's for the official
      * extensions (navigation.desc.{route with dots as underscores}).
+     *
+     * @param  array<string, mixed>  $item
      */
     private function describe(array $item): ?string
     {

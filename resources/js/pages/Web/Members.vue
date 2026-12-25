@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Users, Search, X, MapPin, BadgeCheck, Wifi, Sprout, Medal, CircleCheck,
     Gamepad2, MessageSquare, Lock, Star, FileText, Mail, Puzzle,
@@ -11,6 +11,7 @@ import Breadcrumb from '@/components/UI/Breadcrumb.vue';
 import { useTheme } from '@/composables/useTheme';
 import { useLocale } from '@/composables/useLocale';
 import { badgeIcon, badgeText } from '@/lib/achievements';
+import { getEcho } from '@/lib/echo';
 
 interface Role { name: string; color: string; icon: string }
 interface Member {
@@ -34,6 +35,7 @@ interface Paginator {
 
 const props = defineProps<{ members: Paginator; filters: { search: string }; total: number; online_count: number }>();
 
+const page = usePage<{ auth?: { user?: { id: number } | null } }>();
 const { theme } = useTheme();
 const { t } = useLocale();
 const dark = computed(() => theme.value === 'dark');
@@ -97,6 +99,7 @@ watch(search, (value) => {
     currentPage.value = 0;
     searchTimeout = setTimeout(() => {
         router.get(route('members.index'), value ? { search: value } : {}, {
+            only: ['members', 'filters'],
             preserveState: true, preserveScroll: false, replace: true,
             onSuccess: () => {
                 allMembers.value = props.members.data;
@@ -126,6 +129,7 @@ async function loadMore() {
             route('members.index'),
             { page: nextPage, ...(search.value ? { search: search.value } : {}) },
             {
+                only: ['members', 'filters'],
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -141,27 +145,36 @@ async function loadMore() {
     loadingMore.value = false;
 }
 
-onMounted(() => {
-    if (!('IntersectionObserver' in window)) return;
-    observer = new IntersectionObserver(
-        (entries) => { if (entries[0].isIntersecting) loadMore(); },
-        { rootMargin: '200px' },
-    );
-    if (sentinelRef.value) observer.observe(sentinelRef.value);
+let alive = true;
+let joinedPresence = false;
 
-    // Join presence channel to track live online count
-    const Echo = window.Echo;
-    if (Echo) {
-        Echo.join('online-users')
+onMounted(async () => {
+    if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(
+            (entries) => { if (entries[0].isIntersecting) loadMore(); },
+            { rootMargin: '200px' },
+        );
+        if (sentinelRef.value) observer.observe(sentinelRef.value);
+    }
+
+    // Presence channels require authentication — skip for guests to avoid 403s.
+    if (page.props.auth?.user) {
+        const echo = await getEcho();
+        if (!alive || !echo) return;
+        joinedPresence = true;
+        echo.join('online-users')
             .here((users: unknown[]) => { liveOnlineCount.value = users.length; })
             .joining(() => { liveOnlineCount.value++; })
             .leaving(() => { liveOnlineCount.value = Math.max(0, liveOnlineCount.value - 1); });
     }
 });
 onUnmounted(() => {
+    alive = false;
+    if (searchTimeout) clearTimeout(searchTimeout);
     observer?.disconnect();
-    const Echo = window.Echo;
-    Echo?.leave('online-users');
+    if (joinedPresence) {
+        window.Echo?.leave('online-users');
+    }
 });
 
 // ── Helpers ────────────────────────────────────────────────────────────────

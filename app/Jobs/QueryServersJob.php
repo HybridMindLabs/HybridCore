@@ -57,12 +57,13 @@ class QueryServersJob implements ShouldQueue
 
         // Concurrent path: one batch for every A2S server.
         if ($a2s->isNotEmpty()) {
+            $a2sById = $a2s->keyBy('id');
             $targets = $a2s->mapWithKeys(fn (Server $s) => [
                 $s->id => ['host' => $s->ip, 'port' => (int) ($s->query_port ?: $s->port)],
             ])->all();
 
             foreach ($batch->run($targets) as $serverId => $result) {
-                $server = $a2s->firstWhere('id', $serverId);
+                $server = $a2sById->get($serverId);
                 if ($server !== null) {
                     $service->record($server, $result);
                     Cache::forget('server.snapshot.'.$serverId);

@@ -29,6 +29,7 @@ final class FiveMDriver implements GameDriver
 
             $info = Http::timeout((int) ceil($timeout))
                 ->connectTimeout((int) ceil($timeout))
+                ->withOptions(['allow_redirects' => false])
                 ->get("{$base}/info.json")
                 ->throw()
                 ->json();
@@ -39,7 +40,10 @@ final class FiveMDriver implements GameDriver
                 return QueryResult::offline('info.json was not valid JSON');
             }
 
-            $roster = Http::timeout((int) ceil($timeout))->get("{$base}/players.json")->json();
+            $roster = Http::timeout((int) ceil($timeout))
+                ->withOptions(['allow_redirects' => false])
+                ->get("{$base}/players.json")
+                ->json();
             $roster = is_array($roster) ? $roster : [];
 
             $players = [];

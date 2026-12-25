@@ -18,6 +18,7 @@ class DigestMail extends TemplatedMailable
         return 'digest';
     }
 
+    /** @return array<string, mixed> */
     protected function templateVars(): array
     {
         return [

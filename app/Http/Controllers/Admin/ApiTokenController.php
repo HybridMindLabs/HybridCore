@@ -65,6 +65,7 @@ class ApiTokenController extends Controller
         ];
     }
 
+    /** @return array<string, array<int, string>> */
     private function abilityRules(): array
     {
         return [

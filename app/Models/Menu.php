@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -35,6 +36,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class Menu extends Model
 {
+    /** @use HasFactory<Factory<static>> */
     use HasFactory, LogsActivity;
 
     protected $fillable = ['name', 'slug', 'location'];

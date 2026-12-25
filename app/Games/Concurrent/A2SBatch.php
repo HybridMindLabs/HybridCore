@@ -26,14 +26,39 @@ class A2SBatch
 
     private const PLAYER_PREFIX = "\xFF\xFF\xFF\xFF\x55";
 
+    /** Stay comfortably below POSIX FD_SETSIZE (1024) for stream_select(). */
+    private const MAX_SOCKETS_PER_CHUNK = 256;
+
     /**
      * @param  array<int|string, array{host: string, port: int}>  $targets  keyed by whatever you want the results keyed by
      * @return array<int|string, QueryResult>
      */
     public function run(array $targets, float $timeout = 4.0): array
     {
+        if (count($targets) <= self::MAX_SOCKETS_PER_CHUNK) {
+            return $this->runChunk($targets, $timeout);
+        }
+
+        $results = [];
+        foreach (array_chunk($targets, self::MAX_SOCKETS_PER_CHUNK, true) as $chunk) {
+            foreach ($this->runChunk($chunk, $timeout) as $key => $result) {
+                $results[$key] = $result;
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<int|string, array{host: string, port: int}>  $targets
+     * @return array<int|string, QueryResult>
+     */
+    private function runChunk(array $targets, float $timeout): array
+    {
         /** @var array<int|string, array<string, mixed>> $conns */
         $conns = [];
+        /** @var array<int, int|string> $sockToKey */
+        $sockToKey = [];
         $results = [];
 
         foreach ($targets as $key => $t) {
@@ -55,6 +80,7 @@ class A2SBatch
             fwrite($sock, self::INFO_PREFIX);
 
             $conns[$key] = ['sock' => $sock, 'sentAt' => microtime(true), 'stage' => 'info', 'info' => null];
+            $sockToKey[(int) $sock] = $key;
         }
 
         $deadline = microtime(true) + $timeout + 1.0;
@@ -72,8 +98,9 @@ class A2SBatch
             }
 
             foreach ($read as $sock) {
-                $key = $this->keyOf($conns, $sock);
-                if ($key === null) {
+                $sockId = (int) $sock;
+                $key = $sockToKey[$sockId] ?? null;
+                if ($key === null || ! isset($conns[$key])) {
                     continue;
                 }
 
@@ -87,7 +114,7 @@ class A2SBatch
                 if ($outcome instanceof QueryResult) {
                     $results[$key] = $outcome;
                     fclose($sock);
-                    unset($conns[$key]);
+                    unset($conns[$key], $sockToKey[$sockId]);
                 } else {
                     $conns[$key] = $outcome; // re-armed for another read
                 }
@@ -139,7 +166,10 @@ class A2SBatch
         }
     }
 
-    /** @param array<string, mixed> $conn @return QueryResult|array<string, mixed> */
+    /**
+     * @param  array<string, mixed>  $conn
+     * @return QueryResult|array<string, mixed>
+     */
     private function onInfo(array $conn, Buffer $buffer, string $type): QueryResult|array
     {
         if ($type === 'A') {
@@ -172,7 +202,10 @@ class A2SBatch
         return $conn;
     }
 
-    /** @param array<string, mixed> $conn @return QueryResult|array<string, mixed> */
+    /**
+     * @param  array<string, mixed>  $conn
+     * @return QueryResult|array<string, mixed>
+     */
     private function onPlayers(array $conn, Buffer $buffer, string $type): QueryResult|array
     {
         if ($type === 'A') {
@@ -265,18 +298,6 @@ class A2SBatch
             version: $info['version'],
             players: $players,
         );
-    }
-
-    /** @param array<int|string, array<string, mixed>> $conns */
-    private function keyOf(array $conns, mixed $sock): int|string|null
-    {
-        foreach ($conns as $key => $conn) {
-            if ($conn['sock'] === $sock) {
-                return $key;
-            }
-        }
-
-        return null;
     }
 
     private function clean(string $value): string

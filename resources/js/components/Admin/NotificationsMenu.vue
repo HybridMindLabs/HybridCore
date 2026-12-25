@@ -2,6 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Bell, Mail } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { getEcho } from '@/lib/echo';
 
 interface RecentNotification {
     id: string;
@@ -72,13 +73,15 @@ async function markAllRead() {
 }
 
 let channel: string | null = null;
+let alive = true;
 
-onMounted(() => {
+onMounted(async () => {
     fetchUnread();
 
     const userId = page.props.auth?.user?.id;
-    const echo = (window as unknown as { Echo?: typeof window.Echo }).Echo;
-    if (userId && echo) {
+    if (userId) {
+        const echo = await getEcho();
+        if (!alive || !echo) return;
         channel = `App.Models.User.${userId}`;
         echo.private(channel).listen('.notification.created', (payload: RecentNotification) => {
             unread.value++;
@@ -88,8 +91,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-    const echo = (window as unknown as { Echo?: typeof window.Echo }).Echo;
-    if (channel && echo) echo.leave(channel);
+    alive = false;
+    if (channel && window.Echo) {
+        window.Echo.private(channel).stopListening('.notification.created');
+    }
 });
 </script>
 

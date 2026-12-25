@@ -4,20 +4,43 @@ namespace App\Services\Themes;
 
 use App\Models\Theme;
 use App\Services\SettingsService;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Resolves the currently active theme for use by the public frontend.
- *
- * v0.5 scope: reads active theme from DB, provides slug and path helpers.
- * Full Blade view-namespace injection and per-theme asset pipeline are deferred to v0.6+.
- *
- * Public pages can call ThemeResolver::activeSlug() to know which theme is active.
- * The active theme slug is also shared into all Inertia pages via HandleInertiaRequests.
  */
 class ThemeResolver
 {
+    public const ACTIVE_PROPS_CACHE_KEY = 'theme.active_props';
+
+    public static function clearCache(): void
+    {
+        Cache::forget(self::ACTIVE_PROPS_CACHE_KEY);
+    }
+
     public function __construct(private readonly SettingsService $settings) {}
+
+    /**
+     * Returns cached active theme slug and effective settings as a plain array
+     * (safe with cache.serializable_classes = false).
+     *
+     * @return array{slug: string, settings: array<string, mixed>}
+     */
+    public function activeProps(ThemeSettingsResolver $settingsResolver): array
+    {
+        /** @var array{slug: string, settings: array<string, mixed>} $props */
+        $props = Cache::remember(self::ACTIVE_PROPS_CACHE_KEY, 300, function () use ($settingsResolver): array {
+            $theme = $this->resolve();
+
+            return [
+                'slug' => $theme?->slug ?? 'default',
+                'settings' => $theme ? $settingsResolver->effective($theme) : [],
+            ];
+        });
+
+        return $props;
+    }
 
     /**
      * Returns the active Theme model, falling back to the Default theme by slug,

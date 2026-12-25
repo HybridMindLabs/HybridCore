@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Web\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\ConnectedAccountService;
+use App\Services\Auth\LoginSecurityService;
 use App\Services\Auth\OAuthProviderRegistry;
 use App\Services\Extensions\Registries\HookRegistry;
 use App\Services\SettingsService;
 use App\Support\Hooks;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,6 +38,7 @@ class SocialAuthController extends Controller
         private readonly OAuthProviderRegistry $registry,
         private readonly ConnectedAccountService $accounts,
         private readonly SettingsService $settings,
+        private readonly LoginSecurityService $security,
     ) {}
 
     // Socialite's drivers build this with Symfony's RedirectResponse directly,
@@ -58,13 +62,12 @@ class SocialAuthController extends Controller
 
         $providerId = (string) $socialUser->getId();
 
-        // Already linked to an account — log them in.
+        // Already linked to an account — log them in (enforcing ban, lockout, 2FA).
         $existing = $this->accounts->findUser($provider, $providerId);
         if ($existing) {
             $this->accounts->connect($existing, $provider, $this->profileData($socialUser));
-            Auth::login($existing, true);
 
-            return redirect()->intended(route('account.index'));
+            return $this->completeOAuthLogin($request, $existing);
         }
 
         // Logged-in user connecting an additional provider.
@@ -76,6 +79,10 @@ class SocialAuthController extends Controller
             }
 
             return redirect()->route('account.index')->with('success', __('account.account_connected'));
+        }
+
+        if (! $this->security->registrationEnabled()) {
+            return redirect()->route('login')->with('error', __('auth.registration_disabled'));
         }
 
         $email = $socialUser->getEmail();
@@ -95,24 +102,39 @@ class SocialAuthController extends Controller
             return redirect()->route('oauth.complete-profile');
         }
 
-        $user = User::firstOrCreate(
-            ['email' => $email],
-            [
-                'name' => $socialUser->getName() ?: $socialUser->getNickname() ?: $email,
-                'password' => Hash::make(Str::random(40)),
-                'email_verified_at' => now(),
-            ],
-        );
-
-        $this->accounts->connect($user, $provider, $this->profileData($socialUser));
-
-        if ($user->wasRecentlyCreated) {
-            app(HookRegistry::class)->fire(Hooks::USER_REGISTERED, $user);
+        // Never silently auto-link an unauthenticated OAuth login to an existing
+        // account by email — prevents account takeover via unverified provider emails
+        // and prevents bypassing passwords / 2FA.
+        if (User::where('email', $email)->exists()) {
+            return redirect()->route('login')->with(
+                'error',
+                'An account with this email already exists. Please sign in and connect '.ucfirst($provider).' from Account Settings.',
+            );
         }
 
-        Auth::login($user, true);
+        $raw = $socialUser->getRaw(); // @phpstan-ignore method.notFound
+        $emailVerified = is_array($raw) && ($raw['verified'] ?? false) === true;
 
-        return redirect()->intended(route('account.index'));
+        $displayName = $socialUser->getName() ?: $socialUser->getNickname() ?: $email;
+
+        $user = User::create([
+            'name' => $displayName,
+            'username' => $this->generateUniqueUsername($displayName),
+            'email' => $email,
+            'password' => Hash::make(Str::random(40)),
+            'email_verified_at' => $emailVerified ? now() : null,
+        ]);
+
+        $this->attachDefaultRole($user);
+        $this->accounts->connect($user, $provider, $this->profileData($socialUser));
+
+        if (! $emailVerified && $this->security->emailVerificationRequired()) {
+            event(new Registered($user));
+        }
+
+        app(HookRegistry::class)->fire(Hooks::USER_REGISTERED, $user);
+
+        return $this->completeOAuthLogin($request, $user);
     }
 
     public function showCompleteProfile(Request $request): Response|RedirectResponse
@@ -129,24 +151,25 @@ class SocialAuthController extends Controller
         $pending = $request->session()->get('oauth.pending');
         abort_unless($pending, 419);
 
+        if (! $this->security->registrationEnabled()) {
+            $request->session()->forget('oauth.pending');
+
+            return redirect()->route('login')->with('error', __('auth.registration_disabled'));
+        }
+
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
         ]);
 
-        $socialBase = preg_replace('/[^a-z0-9_-]/i', '', strtolower(explode(' ', $pending['name'] ?? 'player')[0])) ?: 'player';
-        $socialUsername = $socialBase;
-        $si = 2;
-        while (User::where('username', $socialUsername)->exists()) {
-            $socialUsername = $socialBase.'_'.$si++;
-        }
-
         $user = User::create([
             'name' => $pending['name'] ?? 'Player',
-            'username' => $socialUsername,
+            'username' => $this->generateUniqueUsername($pending['name'] ?? 'player'),
             'email' => $data['email'],
             'password' => Hash::make(Str::random(40)),
-            'email_verified_at' => now(),
+            'email_verified_at' => null,
         ]);
+
+        $this->attachDefaultRole($user);
 
         $this->accounts->connect($user, $pending['provider'], [
             'provider_user_id' => $pending['provider_user_id'],
@@ -155,12 +178,65 @@ class SocialAuthController extends Controller
             'raw_profile' => $pending['raw'] ?? null,
         ]);
 
+        if ($this->security->emailVerificationRequired()) {
+            event(new Registered($user));
+        }
+
         app(HookRegistry::class)->fire(Hooks::USER_REGISTERED, $user);
 
         $request->session()->forget('oauth.pending');
-        Auth::login($user, true);
 
-        return redirect()->route('account.index');
+        return $this->completeOAuthLogin($request, $user, route('account.index'));
+    }
+
+    private function completeOAuthLogin(Request $request, User $user, ?string $redirectTo = null): RedirectResponse
+    {
+        if ($user->isBanned()) {
+            return redirect()->route('login')->with('error', __('auth.account_banned'));
+        }
+
+        if ($user->isLockedOut()) {
+            $minutes = $this->security->lockoutRemainingMinutes($user);
+
+            return redirect()->route('login')->with('error', __('auth.account_locked', ['minutes' => $minutes]));
+        }
+
+        if ($user->hasTwoFactorEnabled()) {
+            $request->session()->regenerate();
+            $request->session()->put('2fa_user_id', $user->id);
+            $request->session()->put('2fa_remember', true);
+
+            return redirect()->route('auth.2fa.challenge');
+        }
+
+        Auth::login($user, true);
+        $request->session()->regenerate();
+        $this->security->recordLogin($user, $request);
+        app(HookRegistry::class)->fire(Hooks::USER_LOGIN, $user);
+
+        return $redirectTo
+            ? redirect($redirectTo)
+            : redirect()->intended(route('account.index'));
+    }
+
+    private function generateUniqueUsername(string $seed): string
+    {
+        $base = preg_replace('/[^a-z0-9_-]/i', '', strtolower(explode(' ', $seed)[0])) ?: 'player';
+        $username = $base;
+        $i = 2;
+        while (User::where('username', $username)->exists()) {
+            $username = $base.'_'.$i++;
+        }
+
+        return $username;
+    }
+
+    private function attachDefaultRole(User $user): void
+    {
+        $role = Role::where('slug', $this->security->defaultUserRoleSlug())->first();
+        if ($role) {
+            $user->roles()->syncWithoutDetaching([$role->id => ['is_primary' => true]]);
+        }
     }
 
     private function configureProvider(string $provider): void

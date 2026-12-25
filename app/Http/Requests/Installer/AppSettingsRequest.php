@@ -12,6 +12,7 @@ class AppSettingsRequest extends FormRequest
         return true;
     }
 
+    /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
@@ -32,6 +33,7 @@ class AppSettingsRequest extends FormRequest
         ];
     }
 
+    /** @return array<string, string> */
     private function supportedLocales(): array
     {
         return ['en' => 'English', 'bg' => 'Bulgarian', 'de' => 'German', 'fr' => 'French', 'pl' => 'Polish'];

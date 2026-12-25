@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class SettingsService
@@ -17,11 +18,14 @@ class SettingsService
         'default_locale' => 'en',
         'timezone' => 'UTC',
         'maintenance_mode' => '0',
-        'active_theme' => 'hybridcore/default',
+        'active_theme' => 'default',
         'backup_schedule' => 'off', // off|daily|weekly|monthly
         'backup_time' => '03:00',
         'backup_retention' => '7',
     ];
+
+    /** @var array<string, mixed>|null Request-scoped memo (disabled in unit tests where raw Setting writes occur). */
+    private ?array $loaded = null;
 
     /**
      * Keys whose values are encrypted at rest (OAuth client secrets, API
@@ -41,26 +45,30 @@ class SettingsService
 
     public function get(string $key, mixed $default = null): mixed
     {
-        return Cache::remember('settings.'.$key, 300, function () use ($key, $default) {
-            $all = $this->all();
+        $all = $this->all();
 
-            if (array_key_exists($key, $all)) {
-                $value = $all[$key];
+        if (array_key_exists($key, $all)) {
+            $value = $all[$key];
 
-                if ($value !== null && in_array($key, self::ENCRYPTED_KEYS, true)) {
-                    return $this->decrypt($value);
-                }
-
-                return $value;
+            if ($value !== null && in_array($key, self::ENCRYPTED_KEYS, true)) {
+                return $this->decrypt((string) $value);
             }
 
-            return $default ?? (self::DEFAULTS[$key] ?? null);
-        });
+            return $value;
+        }
+
+        return $default ?? (self::DEFAULTS[$key] ?? null);
     }
 
+    /** @return array<string, mixed> */
     public function all(): array
     {
-        return Cache::remember(self::CACHE_KEY, 3600, function () {
+        $useMemo = ! app()->runningUnitTests();
+        if ($useMemo && $this->loaded !== null) {
+            return $this->loaded;
+        }
+
+        $values = Cache::remember(self::CACHE_KEY, 3600, function () {
             try {
                 if (! Schema::hasTable('settings')) {
                     return [];
@@ -74,25 +82,24 @@ class SettingsService
                 return [];
             }
         });
+
+        if ($useMemo) {
+            $this->loaded = $values;
+        }
+
+        return $values;
     }
 
     public function set(string $key, mixed $value): void
     {
-        Cache::forget('settings.'.$key);
         $this->setMany([$key => $value]);
     }
 
-    /**
-     * @param  array<string, mixed>  $values
-     *
-     * Blank values for encrypted keys are skipped — admins leave the field
-     * empty to keep the currently stored secret instead of clearing it.
-     */
     /** Removes a stored value, so reads fall back to the default again. */
     public function forget(string $key): void
     {
         Setting::where('key', $key)->delete();
-        Cache::forget('settings.'.$key);
+        $this->loaded = null;
         Cache::forget(self::CACHE_KEY);
     }
 
@@ -102,8 +109,16 @@ class SettingsService
         return in_array($key, self::ENCRYPTED_KEYS, true);
     }
 
+    /**
+     * @param  array<string, mixed>  $values
+     *
+     * Blank values for encrypted keys are skipped — admins leave the field
+     * empty to keep the currently stored secret instead of clearing it.
+     */
     public function setMany(array $values): void
     {
+        $prepared = [];
+
         foreach ($values as $key => $value) {
             if (in_array($key, self::ENCRYPTED_KEYS, true)) {
                 if ($value === null || $value === '') {
@@ -113,10 +128,18 @@ class SettingsService
                 $value = Crypt::encryptString((string) $value);
             }
 
-            Setting::updateOrCreate(['key' => $key], ['value' => (string) $value]);
-            Cache::forget('settings.'.$key);
+            $prepared[(string) $key] = (string) $value;
         }
 
+        if ($prepared !== []) {
+            DB::transaction(static function () use ($prepared): void {
+                foreach ($prepared as $key => $value) {
+                    Setting::updateOrCreate(['key' => $key], ['value' => $value]);
+                }
+            });
+        }
+
+        $this->loaded = null;
         Cache::forget(self::CACHE_KEY);
     }
 

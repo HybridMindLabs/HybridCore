@@ -37,6 +37,7 @@ class MailConfigService
         }
     }
 
+    /** @return array{success: bool, message: string} */
     public function testConnection(): array
     {
         $this->applyFromDatabase();
@@ -62,6 +63,7 @@ class MailConfigService
         }
     }
 
+    /** @return array<string, mixed> */
     public function getSettings(): array
     {
         return [
@@ -76,6 +78,7 @@ class MailConfigService
         ];
     }
 
+    /** @param  array<string, mixed>  $data */
     public function saveSettings(array $data): void
     {
         $this->settings->setMany($data);

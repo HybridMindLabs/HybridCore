@@ -10,6 +10,7 @@ use App\Services\AchievementService;
 use App\Services\SettingsService;
 use App\Support\UserAgent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rules\Password;
 
@@ -63,7 +64,11 @@ class LoginSecurityService
     {
         try {
             Mail::to($user->email)->queue(new NewLoginMail($user, $ip, UserAgent::summarize($userAgent)));
-        } catch (\Exception) {
+        } catch (\Throwable $e) {
+            Log::warning('Failed to queue new-login notification', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 
@@ -105,7 +110,11 @@ class LoginSecurityService
     {
         try {
             Mail::to($user->email)->queue(new AccountLockedMail($user, (int) config('hybridcore.lockout_minutes', 15)));
-        } catch (\Exception) {
+        } catch (\Throwable $e) {
+            Log::warning('Failed to queue account-locked notification', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 

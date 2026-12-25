@@ -12,6 +12,8 @@ class InstallerService
      * Every check carries a "fix" string when it fails: the actual command that
      * resolves it. Someone standing up their own server should not have to go
      * and look up which user PHP runs as or what the package is called.
+     *
+     * @return list<array{group: string, label: string, value: string, passed: bool, critical: bool, fix: string|null}>
      */
     public function checkRequirements(): array
     {
@@ -184,6 +186,7 @@ class InstallerService
         return get_current_user() ?: 'the web server user';
     }
 
+    /** @param  array<int, array<string, mixed>>  $checks */
     public function allRequirementsPassed(array $checks): bool
     {
         foreach ($checks as $check) {
@@ -237,6 +240,7 @@ class InstallerService
         }
     }
 
+    /** @param  array<string, mixed>  $values */
     public function writeEnvValues(array $values): void
     {
         $envPath = base_path('.env');

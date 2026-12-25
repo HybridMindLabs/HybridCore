@@ -19,14 +19,25 @@ class MailTemplateService
         return $attributes === null ? null : (new EmailTemplate)->newFromBuilder($attributes);
     }
 
+    /** Variable keys that intentionally carry trusted, pre-escaped HTML fragments. */
+    private const RAW_HTML_KEYS = ['items_html'];
+
+    /**
+     * @param  array<string, mixed>  $variables
+     * @return array{subject: string, body: string}
+     */
     public function render(EmailTemplate $template, array $variables = []): array
     {
-        $subject = $this->interpolate($template->subject, $variables);
-        $body = $this->interpolate($template->body_html, $variables);
+        $subject = $this->interpolate($template->subject, $variables, escapeHtml: false);
+        $body = $this->interpolate($template->body_html, $variables, escapeHtml: true);
 
         return ['subject' => $subject, 'body' => $body];
     }
 
+    /**
+     * @param  array<string, mixed>  $variables
+     * @return array{subject: string, body: string}|null
+     */
     public function renderSlug(string $slug, array $variables = []): ?array
     {
         $template = $this->find($slug);
@@ -43,16 +54,22 @@ class MailTemplateService
         Cache::forget("email_template.{$slug}");
     }
 
-    private function interpolate(string $text, array $variables): string
+    /** @param  array<string, mixed>  $variables */
+    private function interpolate(string $text, array $variables, bool $escapeHtml = true): string
     {
         foreach ($variables as $key => $value) {
-            $text = str_replace('{{'.$key.'}}', (string) $value, $text);
-            $text = str_replace('{{ '.$key.' }}', (string) $value, $text);
+            $rendered = (string) $value;
+            if ($escapeHtml && ! in_array((string) $key, self::RAW_HTML_KEYS, true)) {
+                $rendered = e($rendered);
+            }
+            $text = str_replace('{{'.$key.'}}', $rendered, $text);
+            $text = str_replace('{{ '.$key.' }}', $rendered, $text);
         }
 
         return $text;
     }
 
+    /** @return list<array{slug: string, name: string, subject: string, body_html: string, variables: list<string>, system: bool, active: bool}> */
     public function defaultTemplates(): array
     {
         return [

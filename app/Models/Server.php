@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\LogsActivity;
+use Database\Factories\ServerFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -80,7 +81,9 @@ use Laravel\Scout\Searchable;
  */
 class Server extends Model
 {
+    /** @use HasFactory<ServerFactory> */
     use HasFactory, LogsActivity;
+
     use Searchable;
 
     /** @return array<string, mixed> */
@@ -119,21 +122,25 @@ class Server extends Model
     /** Hide the token hash from any serialized output. */
     protected $hidden = ['bridge_token_hash'];
 
+    /** @return HasMany<ServerCommand, $this> */
     public function bridgeCommands(): HasMany
     {
         return $this->hasMany(ServerCommand::class);
     }
 
+    /** @return BelongsTo<Game, $this> */
     public function game(): BelongsTo
     {
         return $this->belongsTo(Game::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function addedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'added_by');
     }
 
+    /** @return HasMany<ServerSnapshot, $this> */
     public function snapshots(): HasMany
     {
         return $this->hasMany(ServerSnapshot::class);
@@ -145,11 +152,13 @@ class Server extends Model
         return $this->hasOne(ServerSnapshot::class)->latestOfMany('recorded_at');
     }
 
+    /** @return BelongsToMany<User, $this> */
     public function favouritedBy(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'server_favourites')->withPivot('created_at');
     }
 
+    /** @return HasMany<ServerConnectionClick, $this> */
     public function connectionClicks(): HasMany
     {
         return $this->hasMany(ServerConnectionClick::class);
@@ -195,22 +204,26 @@ class Server extends Model
         }
 
         // Keep probing recent offline servers every cycle so recovery is quick.
+        // Only query firstOfflineSnapshot when the server has never been online.
         /** @var ServerSnapshot|null $lastOnlineSnapshot */
         $lastOnlineSnapshot = $this->snapshots()
             ->where('is_online', true)
             ->latest('recorded_at')
-            ->first();
+            ->first(['recorded_at']);
 
-        /** @var ServerSnapshot|null $firstOfflineSnapshot */
-        $firstOfflineSnapshot = $this->snapshots()
-            ->where('is_online', false)
-            ->oldest('recorded_at')
-            ->first();
+        $wentOfflineAt = $lastOnlineSnapshot?->recorded_at;
 
-        $wentOfflineAt = $lastOnlineSnapshot?->recorded_at
-            ?? $firstOfflineSnapshot?->recorded_at
-            ?? $this->created_at
-            ?? now();
+        if ($wentOfflineAt === null) {
+            /** @var ServerSnapshot|null $firstOfflineSnapshot */
+            $firstOfflineSnapshot = $this->snapshots()
+                ->where('is_online', false)
+                ->oldest('recorded_at')
+                ->first(['recorded_at']);
+
+            $wentOfflineAt = $firstOfflineSnapshot?->recorded_at
+                ?? $this->created_at
+                ?? now();
+        }
 
         if ($wentOfflineAt->diffInMinutes(now()) < 15) {
             return true;
@@ -252,11 +265,16 @@ class Server extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeVisible(Builder $query): Builder
     {
         return $query->where('is_visible', true);
     }
 
+    /** @return array<int, string> */
     protected static function getActivityLogIgnoredAttributes(): array
     {
         return ['last_queried_at', 'bridge_last_seen_at', 'bridge_token_hash'];

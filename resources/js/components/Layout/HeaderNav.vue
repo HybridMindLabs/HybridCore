@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import { ChevronDown, MoreHorizontal } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useClickOutside } from '@/composables/useClickOutside';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
+import { isInternalHref } from '@/lib/navLink';
 import NavBadges from './NavBadges.vue';
 import NavDropdownItem from './NavDropdownItem.vue';
 import { usePublicNav, type NavNode } from './usePublicNav';
@@ -117,7 +119,16 @@ function nodeKey(node: NavNode): string {
 
         <template v-for="node in visible" :key="nodeKey(node)">
             <!-- A plain link -->
-            <a v-if="node.kind === 'link'" :href="node.link.href" :target="node.link.target"
+            <Link v-if="node.kind === 'link' && isInternalHref(node.link.href, node.link.target)"
+                :href="node.link.href" prefetch
+                :aria-current="isActive(node.link.href) ? 'page' : undefined"
+                :class="[itemClass, linkClass(isActive(node.link.href))]">
+                <component :is="node.link.icon" v-if="node.link.icon" :size="14" :stroke-width="1.75" class="transition-transform duration-200 group-hover:-translate-y-px" aria-hidden="true" />
+                {{ node.link.label }}
+                <NavBadges :live="node.link.live" :fresh="node.link.fresh" compact />
+                <span v-if="isActive(node.link.href)" class="absolute inset-x-3 -bottom-px h-px rounded-full bg-hc-accent" aria-hidden="true" />
+            </Link>
+            <a v-else-if="node.kind === 'link'" :href="node.link.href" :target="node.link.target"
                 :rel="node.link.target === '_blank' ? 'noopener noreferrer' : undefined"
                 :aria-current="isActive(node.link.href) ? 'page' : undefined"
                 :class="[itemClass, linkClass(isActive(node.link.href))]">

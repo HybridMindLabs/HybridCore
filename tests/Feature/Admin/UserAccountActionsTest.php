@@ -101,7 +101,7 @@ class UserAccountActionsTest extends TestCase
         $this->actingAs($this->admin)->post(route('admin.users.email', $user), ['subject' => 'About your report', 'body' => 'Thanks, it is fixed.'])
             ->assertSessionHas('success');
 
-        Mail::assertSent(AdminMessageMail::class, fn (AdminMessageMail $m) => $m->hasTo($user->email) && $m->subjectLine === 'About your report');
+        Mail::assertQueued(AdminMessageMail::class, fn (AdminMessageMail $m) => $m->hasTo($user->email) && $m->subjectLine === 'About your report');
         $this->assertTrue(UserAdminNote::where('user_id', $user->id)->where('body', 'like', '%About your report%')->exists());
 
         $this->actingAs($this->admin)->post(route('admin.users.email', $user), ['subject' => '', 'body' => ''])

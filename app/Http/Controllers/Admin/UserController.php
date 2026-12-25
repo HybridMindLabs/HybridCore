@@ -28,6 +28,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -37,7 +38,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activity) {}
+    public function __construct(
+        private readonly ActivityLogService $activity,
+        private readonly ActivityFeedRegistry $activityFeed,
+        private readonly HookRegistry $hooks,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -73,15 +78,23 @@ class UserController extends Controller
                 'last_seen_at' => $user->last_seen_at?->diffForHumans(),
             ]);
 
+        $agg = User::query()->selectRaw(
+            'COUNT(*) AS total, '
+            .'SUM(CASE WHEN banned_at IS NULL THEN 1 ELSE 0 END) AS active, '
+            .'SUM(CASE WHEN banned_at IS NOT NULL THEN 1 ELSE 0 END) AS banned, '
+            .'SUM(CASE WHEN is_admin = 1 THEN 1 ELSE 0 END) AS admins, '
+            .'SUM(CASE WHEN email_verified_at IS NULL THEN 1 ELSE 0 END) AS unverified'
+        )->first();
+
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
             'filters' => ['search' => $search, 'sort' => $sort, 'dir' => $dir],
             'stats' => [
-                'total' => User::count(),
-                'active' => User::whereNull('banned_at')->count(),
-                'banned' => User::whereNotNull('banned_at')->count(),
-                'admins' => User::where('is_admin', true)->count(),
-                'unverified' => User::whereNull('email_verified_at')->count(),
+                'total' => (int) ($agg?->getAttribute('total') ?? 0),
+                'active' => (int) ($agg?->getAttribute('active') ?? 0),
+                'banned' => (int) ($agg?->getAttribute('banned') ?? 0),
+                'admins' => (int) ($agg?->getAttribute('admins') ?? 0),
+                'unverified' => (int) ($agg?->getAttribute('unverified') ?? 0),
             ],
         ]);
     }
@@ -91,12 +104,16 @@ class UserController extends Controller
     {
         $user->load('roles', 'connectedAccounts', 'achievements');
 
-        $commentIds = NewsComment::where('user_id', $user->id)->pluck('id');
-        $reviewIds = ServerReview::where('user_id', $user->id)->pluck('id');
+        $commentsCount = NewsComment::where('user_id', $user->id)->count();
+        $reviewsCount = ServerReview::where('user_id', $user->id)->count();
 
-        $reportsAgainst = ContentReport::where(function ($q) use ($commentIds, $reviewIds) {
-            $q->where(fn ($sub) => $sub->where('reportable_type', NewsComment::class)->whereIn('reportable_id', $commentIds))
-                ->orWhere(fn ($sub) => $sub->where('reportable_type', ServerReview::class)->whereIn('reportable_id', $reviewIds));
+        $reportsAgainst = ContentReport::where(function ($q) use ($user) {
+            $q->where(fn ($sub) => $sub
+                ->where('reportable_type', NewsComment::class)
+                ->whereIn('reportable_id', NewsComment::where('user_id', $user->id)->select('id')))
+                ->orWhere(fn ($sub) => $sub
+                    ->where('reportable_type', ServerReview::class)
+                    ->whereIn('reportable_id', ServerReview::where('user_id', $user->id)->select('id')));
         });
 
         return Inertia::render('Admin/Users/Show', [
@@ -121,8 +138,8 @@ class UserController extends Controller
                 'last_seen_at' => $user->last_seen_at?->diffForHumans(),
             ],
             'stats' => [
-                'comments' => $commentIds->count(),
-                'reviews' => $reviewIds->count(),
+                'comments' => $commentsCount,
+                'reviews' => $reviewsCount,
                 'followers' => $user->followers()->count(),
                 'following' => $user->following()->count(),
                 'achievements' => $user->achievements->count(),
@@ -142,7 +159,7 @@ class UserController extends Controller
                 ->where('user_id', $user->id)->latest()->limit(5)->get()
                 ->map(fn (NewsComment $c) => [
                     'id' => $c->id,
-                    'body' => \Str::limit($c->body, 120),
+                    'body' => Str::limit($c->body, 120),
                     'article_title' => $c->article?->title,
                     'article_slug' => $c->article?->slug,
                     'created_at' => $c->created_at?->diffForHumans(),
@@ -152,7 +169,7 @@ class UserController extends Controller
                 ->map(fn (ServerReview $r) => [
                     'id' => $r->id,
                     'rating' => $r->rating,
-                    'body' => \Str::limit((string) $r->body, 120),
+                    'body' => Str::limit((string) $r->body, 120),
                     'server_name' => $r->server?->name,
                     'created_at' => $r->created_at?->diffForHumans(),
                 ]),
@@ -163,7 +180,7 @@ class UserController extends Controller
                     'ip' => $login->ip_address,
                     'country' => $login->country,
                     'city' => $login->city,
-                    'user_agent' => \Str::limit((string) $login->user_agent, 80),
+                    'user_agent' => Str::limit((string) $login->user_agent, 80),
                     'created_at' => $login->created_at?->toDayDateTimeString(),
                 ]),
             'sessions' => DB::table('sessions')
@@ -214,8 +231,10 @@ class UserController extends Controller
     }
 
     /** Lifts a failed-login lockout early — the lock also expires on its own once locked_until passes. */
-    public function unlock(User $user): RedirectResponse
+    public function unlock(Request $request, User $user): RedirectResponse
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         $user->forceFill(['failed_login_attempts' => 0, 'locked_until' => null])->save();
 
         $this->activity->log('user.unlocked', "Lifted the login lockout on {$user->email}", $user);
@@ -249,7 +268,7 @@ class UserController extends Controller
                 ];
             });
 
-        $extensions = collect(app(ActivityFeedRegistry::class)->collectForUser($user, 10))
+        $extensions = collect($this->activityFeed->collectForUser($user, 10))
             ->filter(fn (array $row) => ($row['at'] ?? null) instanceof CarbonInterface && is_string($row['text'] ?? null))
             ->map(fn (array $row) => [
                 'event' => (string) $row['type'],
@@ -261,17 +280,22 @@ class UserController extends Controller
 
         // Covers the shop, donations and subscriptions: they all pay through the
         // core ledger. A payable whose extension is off cannot be loaded.
-        $payments = request()->user()?->can('payments.view')
-            ? Payment::where('user_id', $user->id)->latest()->limit(10)->get()
-                ->map(fn (Payment $payment) => [
-                    'event' => 'payment.'.$payment->status,
-                    'description' => rescue(fn () => $payment->description(), "Payment #{$payment->id}", report: false)
-                        .' ('.number_format($payment->amount / 100, 2).' '.$payment->currency.')',
-                    'source' => 'Payments',
-                    'url' => null,
-                    'at' => $payment->created_at,
-                ])
-            : collect();
+        $payments = collect();
+        if (request()->user()?->can('payments.view')) {
+            $paymentRows = Payment::where('user_id', $user->id)->latest()->limit(10)->get();
+            $paymentRows
+                ->filter(fn (Payment $p) => $p->payable_type !== '' && class_exists($p->payable_type))
+                ->load('payable');
+
+            $payments = $paymentRows->map(fn (Payment $payment) => [
+                'event' => 'payment.'.$payment->status,
+                'description' => rescue(fn () => $payment->description(), "Payment #{$payment->id}", report: false)
+                    .' ('.number_format($payment->amount / 100, 2).' '.$payment->currency.')',
+                'source' => 'Payments',
+                'url' => null,
+                'at' => $payment->created_at,
+            ]);
+        }
 
         return $logs->concat($extensions)->concat($payments)
             ->sortByDesc(fn (array $r) => $r['at']?->getTimestamp() ?? 0)
@@ -281,8 +305,10 @@ class UserController extends Controller
     }
 
     /** Ends one of this user's active sessions — e.g. a compromised account still logged in elsewhere. */
-    public function revokeSession(User $user, string $session): RedirectResponse
+    public function revokeSession(Request $request, User $user, string $session): RedirectResponse
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         DB::table('sessions')->where('id', $session)->where('user_id', $user->id)->delete();
 
         $this->activity->log('user.session_revoked', "Revoked an active session for {$user->email}", $user);
@@ -307,8 +333,10 @@ class UserController extends Controller
      * Emails the user the same reset link as "Forgot password". Staff never see
      * or choose the new password.
      */
-    public function sendPasswordReset(User $user): RedirectResponse
+    public function sendPasswordReset(Request $request, User $user): RedirectResponse
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         $status = Password::broker()->sendResetLink(['email' => $user->email]);
 
         if ($status !== Password::RESET_LINK_SENT) {
@@ -326,8 +354,10 @@ class UserController extends Controller
      * authenticator app, its recovery codes and any passkeys. The password
      * still works, and they can set up two-factor again after signing in.
      */
-    public function resetTwoFactor(User $user): RedirectResponse
+    public function resetTwoFactor(Request $request, User $user): RedirectResponse
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         $user->forceFill([
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
@@ -344,8 +374,10 @@ class UserController extends Controller
      * Signs the user out on every device: their sessions, the remember-me
      * cookie (a new token makes the old cookie worthless) and API tokens.
      */
-    public function logoutEverywhere(User $user): RedirectResponse
+    public function logoutEverywhere(Request $request, User $user): RedirectResponse
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         $sessions = DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->forceFill(['remember_token' => Str::random(60)])->save();
         $tokens = $user->tokens()->delete();
@@ -363,7 +395,7 @@ class UserController extends Controller
             'body' => ['required', 'string', 'max:5000'],
         ]);
 
-        Mail::to($user->email, $user->name)->send(new AdminMessageMail($user, $data['subject'], $data['body']));
+        Mail::to($user->email, $user->name)->queue(new AdminMessageMail($user, $data['subject'], $data['body']));
 
         UserAdminNote::create([
             'user_id' => $user->id,
@@ -384,7 +416,18 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): RedirectResponse
     {
+        $actor = $request->user();
         $data = $request->validated();
+
+        $requestedAdmin = (bool) ($data['is_admin'] ?? false);
+        if ($requestedAdmin && ! $actor->is_admin) {
+            abort(403, 'Only super administrators can grant super administrator privileges.');
+        }
+
+        $requestedRoles = $data['roles'] ?? [];
+        if ($requestedRoles !== []) {
+            $this->assertCanAssignRoles($actor, $requestedRoles);
+        }
 
         $base = preg_replace('/[^a-z0-9_-]/i', '', strtolower(explode(' ', $data['name'])[0])) ?: 'user';
         $username = $base;
@@ -398,17 +441,20 @@ class UserController extends Controller
             'username' => $username,
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
-            'is_admin' => (bool) ($data['is_admin'] ?? false),
+            'password_set_at' => now(),
+            'is_admin' => $requestedAdmin,
         ]);
 
-        $this->syncRoles($user, $data['roles'] ?? [], $data['primary_role'] ?? null);
+        $this->syncRoles($user, $requestedRoles, $data['primary_role'] ?? null);
 
         return redirect()->route('admin.users.index')
             ->with('success', "User {$user->name} created.");
     }
 
-    public function edit(User $user): Response
+    public function edit(Request $request, User $user): Response
     {
+        $this->assertCanManageTarget($request->user(), $user);
+
         $user->load('roles');
 
         return Inertia::render('Admin/Users/Edit', [
@@ -432,27 +478,62 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
+        $actor = $request->user();
+        $this->assertCanManageTarget($actor, $user);
+
         $data = $request->validated();
 
         $wasBanned = $user->isBanned();
+        $requestedAdmin = array_key_exists('is_admin', $data) ? (bool) $data['is_admin'] : $user->is_admin;
+
+        if ($requestedAdmin !== $user->is_admin) {
+            if (! $actor->is_admin) {
+                abort(403, 'Only super administrators can change super administrator privileges.');
+            }
+            if (! $requestedAdmin && ($user->id === $actor->id || User::where('is_admin', true)->count() <= 1)) {
+                abort(403, 'Cannot remove super administrator privileges from yourself or the last super administrator.');
+            }
+        }
+
+        $requestedBan = (bool) ($data['banned'] ?? false);
+        if ($requestedBan && ! $wasBanned) {
+            if ($user->id === $actor->id) {
+                abort(403, 'You cannot ban your own account.');
+            }
+            if ($user->is_admin && User::where('is_admin', true)->whereNull('banned_at')->count() <= 1) {
+                abort(403, 'Cannot ban the last active super administrator.');
+            }
+        }
+
+        if (array_key_exists('roles', $data)) {
+            $before = $user->roles()->pluck('slug')->sort()->values()->all();
+            /** @var array<int, string> $requestedRoles */
+            $requestedRoles = array_values($data['roles'] ?? []);
+            sort($requestedRoles);
+            if ($before !== $requestedRoles) {
+                $this->assertCanAssignRoles($actor, $requestedRoles);
+            }
+        }
 
         $user->name = $data['name'];
         $user->email = $data['email'];
-        $user->is_admin = (bool) ($data['is_admin'] ?? false);
-        $user->banned_at = ($data['banned'] ?? false) ? ($user->banned_at ?? now()) : null;
+        $user->is_admin = $requestedAdmin;
+        $user->banned_at = $requestedBan ? ($user->banned_at ?? now()) : null;
 
         if (! empty($data['password'])) {
             $user->password = Hash::make($data['password']);
+            $user->password_set_at = now();
         }
 
         $user->save();
 
         if (! $wasBanned && $user->isBanned()) {
+            $this->revokeAccessForUser($user);
             $this->notifyBanned($user, $data['ban_reason'] ?? null);
         }
 
         if (array_key_exists('roles', $data)) {
-            $before = $user->roles()->pluck('slug')->sort()->values()->all();
+            $before ??= $user->roles()->pluck('slug')->sort()->values()->all();
             $this->syncRoles($user, $data['roles'] ?? [], $data['primary_role'] ?? null);
             $after = $user->roles()->pluck('slug')->sort()->values()->all();
 
@@ -469,10 +550,20 @@ class UserController extends Controller
             ->with('success', "User {$user->name} updated.");
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): RedirectResponse
     {
+        $actor = $request->user();
+        $this->assertCanManageTarget($actor, $user);
+
+        abort_if($user->id === $actor->id, 403, 'You cannot delete your own account.');
+        abort_if($user->is_admin && User::where('is_admin', true)->count() <= 1, 403, 'Cannot delete the last super administrator.');
+
         $email = $user->email;
-        $user->delete();
+        DB::transaction(function () use ($user): void {
+            $this->revokeAccessForUser($user);
+            $user->webauthnCredentials()->delete();
+            $user->delete();
+        });
 
         return redirect()->route('admin.users.index')
             ->with('success', "User {$email} deleted.");
@@ -486,30 +577,85 @@ class UserController extends Controller
             'user_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
-        $currentUserId = $request->user()->id;
+        $actor = $request->user();
         $users = User::whereIn('id', $data['user_ids'])
-            ->where('id', '!=', $currentUserId)
+            ->where('id', '!=', $actor->id)
+            ->when(! $actor->is_admin, fn ($q) => $q->where('is_admin', false))
             ->get();
 
+        $remainingAdmins = User::where('is_admin', true)->whereNull('banned_at')->count();
+        $affected = 0;
+
         foreach ($users as $user) {
+            if ($user->is_admin && in_array($data['action'], ['ban', 'delete'], true) && $remainingAdmins <= 1) {
+                continue;
+            }
+
             $wasBanned = $user->isBanned();
 
             match ($data['action']) {
                 'ban' => $user->forceFill(['banned_at' => $user->banned_at ?? now()])->save(),
                 'unban' => $user->forceFill(['banned_at' => null])->save(),
                 'verify' => $user->forceFill(['email_verified_at' => $user->email_verified_at ?? now()])->save(),
-                'delete' => $user->delete(),
+                'delete' => DB::transaction(function () use ($user): void {
+                    $this->revokeAccessForUser($user);
+                    $user->webauthnCredentials()->delete();
+                    $user->delete();
+                }),
                 default => throw new \InvalidArgumentException("Unknown bulk action: {$data['action']}"),
             };
 
+            if ($user->is_admin && in_array($data['action'], ['ban', 'delete'], true) && ! $wasBanned) {
+                $remainingAdmins--;
+            }
+
             if ($data['action'] === 'ban' && ! $wasBanned) {
+                $this->revokeAccessForUser($user);
                 $this->notifyBanned($user);
             }
+
+            $affected++;
         }
 
-        $this->activity->log('user.bulk_action', "Bulk {$data['action']} on ".count($users).' users');
+        $this->activity->log('user.bulk_action', "Bulk {$data['action']} on {$affected} users");
 
-        return back()->with('success', ucfirst($data['action']).' applied to '.count($users).' users.');
+        return back()->with('success', ucfirst($data['action'])." applied to {$affected} users.");
+    }
+
+    private function assertCanManageTarget(User $actor, User $target): void
+    {
+        if ($target->is_admin && ! $actor->is_admin) {
+            abort(403, 'Only super administrators can manage super administrator accounts.');
+        }
+    }
+
+    /** @param  array<int, string>  $roleSlugs */
+    private function assertCanAssignRoles(User $actor, array $roleSlugs): void
+    {
+        if ($actor->is_admin) {
+            return;
+        }
+
+        if (! $actor->hasPermission('roles.manage')) {
+            abort(403, 'You do not have permission to assign roles.');
+        }
+
+        $actorPermissions = $actor->permissionSlugs()->all();
+        $roles = Role::with('permissions')->whereIn('slug', $roleSlugs)->get();
+
+        foreach ($roles as $role) {
+            $rolePermissions = $role->permissions->pluck('slug')->all();
+            if (in_array('*', $rolePermissions, true) || array_diff($rolePermissions, $actorPermissions) !== []) {
+                abort(403, 'You cannot assign a role with permissions you do not hold.');
+            }
+        }
+    }
+
+    private function revokeAccessForUser(User $user): void
+    {
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+        $user->tokens()->delete();
+        $user->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
     }
 
     private function notifyBanned(User $user, ?string $reason = null): void
@@ -518,10 +664,14 @@ class UserController extends Controller
             Mail::to($user->email)->queue(
                 $reason ? new AccountBannedMail($user, $reason) : new AccountBannedMail($user)
             );
-        } catch (\Exception) {
+        } catch (\Throwable $e) {
+            Log::warning('Failed to queue account-banned notification', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
         }
 
-        app(HookRegistry::class)->fire(Hooks::USER_BANNED, $user, $reason);
+        $this->hooks->fire(Hooks::USER_BANNED, $user, $reason);
     }
 
     public function export(Request $request): StreamedResponse
@@ -536,7 +686,7 @@ class UserController extends Controller
                 });
             })
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->lazy(500);
 
         return Csv::download(
             'users-'.now()->format('Y-m-d').'.csv',

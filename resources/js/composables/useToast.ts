@@ -13,6 +13,7 @@ let seq = 0;
 
 export function useToast() {
     function toast(message: string, type: ToastType = 'success', duration = 4000) {
+        if (typeof window === 'undefined') return;
         const id = ++seq;
         toasts.value.push({ id, message, type });
         setTimeout(() => dismiss(id), duration);

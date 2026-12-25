@@ -31,6 +31,7 @@ class NewsTag extends Model
 {
     protected $fillable = ['name', 'slug'];
 
+    /** @return BelongsToMany<NewsArticle, $this> */
     public function articles(): BelongsToMany
     {
         return $this->belongsToMany(NewsArticle::class, 'news_article_tag', 'tag_id', 'article_id');

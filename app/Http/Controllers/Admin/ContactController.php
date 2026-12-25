@@ -7,6 +7,7 @@ use App\Mail\ContactReplyMail;
 use App\Models\ContactMessage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +37,7 @@ class ContactController extends Controller
     public function show(ContactMessage $contact): Response
     {
         $contact->markRead();
+        Cache::forget('inertia.admin_badges');
 
         return Inertia::render('Admin/Contact/Show', [
             'message' => $contact,
@@ -49,7 +51,7 @@ class ContactController extends Controller
         ]);
 
         Mail::to($contact->email, $contact->name)
-            ->send(new ContactReplyMail($contact, $request->input('body')));
+            ->queue(new ContactReplyMail($contact, $request->input('body')));
 
         $contact->update([
             'reply_body' => $request->input('body'),
@@ -62,6 +64,7 @@ class ContactController extends Controller
     public function destroy(ContactMessage $contact): RedirectResponse
     {
         $contact->delete();
+        Cache::forget('inertia.admin_badges');
 
         return redirect()->route('admin.contact.index')
             ->with('success', 'Message deleted.');

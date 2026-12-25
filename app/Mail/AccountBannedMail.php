@@ -16,6 +16,7 @@ class AccountBannedMail extends TemplatedMailable
         return 'account_banned';
     }
 
+    /** @return array<string, mixed> */
     protected function templateVars(): array
     {
         return [

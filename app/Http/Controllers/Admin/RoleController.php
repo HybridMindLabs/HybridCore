@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreRoleRequest;
 use App\Http\Requests\Admin\UpdateRoleRequest;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\User;
 use App\Services\ActivityLogService;
 use App\Services\Extensions\Registries\ExtensionRegistry;
 use App\Support\AvailableIcons;
@@ -20,7 +21,7 @@ class RoleController extends Controller
 
     public function index(): Response
     {
-        $roles = Role::withCount('users')
+        $roles = Role::withCount(['users', 'permissions'])
             ->orderBy('sort')
             ->get()
             ->map(fn (Role $role) => $this->present($role));
@@ -39,6 +40,7 @@ class RoleController extends Controller
     public function store(StoreRoleRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $this->assertCanGrantPermissions($request->user(), $data['permissions'] ?? []);
 
         $role = Role::create([
             'name' => $data['name'],
@@ -69,7 +71,13 @@ class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role): RedirectResponse
     {
+        $actor = $request->user();
+        if ($role->is_system && ! $actor->is_admin) {
+            abort(403, 'Only super administrators can modify system roles.');
+        }
+
         $data = $request->validated();
+        $this->assertCanGrantPermissions($actor, $data['permissions'] ?? []);
 
         // System roles (e.g. Owner) keep their slug — everything else is editable.
         $role->update([
@@ -107,11 +115,23 @@ class RoleController extends Controller
             abort(403, __('roles.cannot_delete_system'));
         }
 
-        $name = $role->name;
         $role->forgetPermissionCache();
         $role->delete();
 
         return redirect()->route('admin.roles.index')->with('success', __('roles.deleted'));
+    }
+
+    /** @param  array<int, string>  $permissionSlugs */
+    private function assertCanGrantPermissions(User $actor, array $permissionSlugs): void
+    {
+        if ($actor->is_admin) {
+            return;
+        }
+
+        $actorSlugs = $actor->permissionSlugs()->all();
+        if (in_array('*', $permissionSlugs, true) || array_diff($permissionSlugs, $actorSlugs) !== []) {
+            abort(403, 'You cannot grant permissions you do not hold.');
+        }
     }
 
     /** @return array<string, mixed> */
@@ -127,7 +147,7 @@ class RoleController extends Controller
             'is_system' => $role->is_system,
             'sort' => $role->sort,
             'users_count' => $role->users_count ?? $role->users()->count(),
-            'permissions_count' => $role->permissions()->count(),
+            'permissions_count' => $role->permissions_count ?? $role->permissions()->count(),
         ];
     }
 

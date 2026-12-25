@@ -252,6 +252,7 @@ class InstallerController extends Controller
             $user->update([
                 'name' => $admin['name'],
                 'password' => Hash::make($admin['password']),
+                'password_set_at' => now(),
                 'is_admin' => true,
             ]);
         } else {
@@ -260,6 +261,7 @@ class InstallerController extends Controller
                 'username' => $this->availableUsernameFor($admin['name']),
                 'email' => $admin['email'],
                 'password' => Hash::make($admin['password']),
+                'password_set_at' => now(),
                 'is_admin' => true,
             ]);
         }
@@ -280,7 +282,7 @@ class InstallerController extends Controller
             'default_locale' => $settings['app_locale'],
             'timezone' => $settings['app_timezone'],
             'maintenance_mode' => '0',
-            'active_theme' => 'hybridcore/default',
+            'active_theme' => 'default',
         ]);
 
         // 7. Write ALL installation markers (lock file, APP_INSTALLED, settings.installed_at)
@@ -302,6 +304,7 @@ class InstallerController extends Controller
             ->with('success', 'HybridCore has been installed successfully. Welcome!');
     }
 
+    /** @return array<string, string> */
     private function getTimezoneList(): array
     {
         $zones = [];

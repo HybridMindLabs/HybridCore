@@ -33,6 +33,8 @@ class AchievementService
      * Each entry: slug => [label, description, icon]. "icon" is a Lucide
      * icon component name — keep in sync with the frontend icon maps in
      * resources/js/pages/Web/Profile.vue and Members.vue.
+     *
+     * @var array<string, array{label: string, description: string, icon: string}>
      */
     public static array $definitions = [
         'early_adopter' => ['label' => 'Early Adopter', 'description' => 'One of the first 50 members to join.', 'icon' => 'Sprout'],
@@ -97,79 +99,89 @@ class AchievementService
         UserAchievement::where('user_id', $user->id)->where('slug', $slug)->delete();
     }
 
-    /** Check and award all automatic achievements for the user. */
+    /** Check and award all automatic achievements for the user, skipping already-owned badges. */
     public function check(User $user): void
     {
-        if ($user->hasVerifiedEmail()) {
+        $owned = $user->achievements()->pluck('slug')->flip();
+
+        if (! $owned->has('verified') && $user->hasVerifiedEmail()) {
             $this->award($user, 'verified');
         }
 
-        if ($user->hasTwoFactorEnabled()) {
+        if (! $owned->has('secure') && $user->hasTwoFactorEnabled()) {
             $this->award($user, 'secure');
         }
 
-        if ($user->created_at->diffInDays(now()) >= 365) {
+        if (! $owned->has('veteran') && $user->created_at->diffInDays(now()) >= 365) {
             $this->award($user, 'veteran');
         }
 
-        $user->loadMissing('connectedAccounts');
+        if (! $owned->has('steam_linked') || ! $owned->has('discord_linked')) {
+            $user->loadMissing('connectedAccounts');
 
-        if ($user->connectedAccounts->contains('provider', 'steam')) {
-            $this->award($user, 'steam_linked');
+            if (! $owned->has('steam_linked') && $user->connectedAccounts->contains('provider', 'steam')) {
+                $this->award($user, 'steam_linked');
+            }
+
+            if (! $owned->has('discord_linked') && $user->connectedAccounts->contains('provider', 'discord')) {
+                $this->award($user, 'discord_linked');
+            }
         }
 
-        if ($user->connectedAccounts->contains('provider', 'discord')) {
-            $this->award($user, 'discord_linked');
-        }
-
-        if (User::where('id', '<', $user->id)->count() < self::EARLY_ADOPTER_USER_LIMIT) {
+        if (! $owned->has('early_adopter') && User::where('id', '<', $user->id)->count() < self::EARLY_ADOPTER_USER_LIMIT) {
             $this->award($user, 'early_adopter');
         }
 
-        if ($user->favouriteServers()->count() >= self::COLLECTOR_SERVER_COUNT) {
+        if (! $owned->has('collector') && $user->favouriteServers()->count() >= self::COLLECTOR_SERVER_COUNT) {
             $this->award($user, 'collector');
         }
 
-        if (ServerReview::where('user_id', $user->id)->exists()) {
-            $this->award($user, 'critic');
+        if (! $owned->has('critic') || ! $owned->has('reviewer_pro')) {
+            $reviewCount = ServerReview::where('user_id', $user->id)->count();
+            if (! $owned->has('critic') && $reviewCount >= 1) {
+                $this->award($user, 'critic');
+            }
+            if (! $owned->has('reviewer_pro') && $reviewCount >= self::REVIEWER_PRO_COUNT) {
+                $this->award($user, 'reviewer_pro');
+            }
         }
 
-        if (Message::where('sender_id', $user->id)->count() >= self::SOCIALITE_MESSAGE_COUNT) {
+        if (! $owned->has('socialite') && Message::where('sender_id', $user->id)->count() >= self::SOCIALITE_MESSAGE_COUNT) {
             $this->award($user, 'socialite');
         }
 
-        if ($user->avatar && $user->banner && filled($user->bio)) {
+        if (! $owned->has('complete_profile') && $user->avatar && $user->banner && filled($user->bio)) {
             $this->award($user, 'complete_profile');
         }
 
-        if (ServerReview::where('user_id', $user->id)->count() >= self::REVIEWER_PRO_COUNT) {
-            $this->award($user, 'reviewer_pro');
-        }
-
-        if ($user->loginHistories()->count() >= self::REGULAR_LOGIN_COUNT) {
+        if (! $owned->has('regular') && $user->loginHistories()->count() >= self::REGULAR_LOGIN_COUNT) {
             $this->award($user, 'regular');
         }
 
-        $favouriteGameCount = $user->favouriteServers()
-            ->distinct('game_id')
-            ->count('game_id');
+        if (! $owned->has('explorer')) {
+            $favouriteGameCount = $user->favouriteServers()
+                ->distinct('game_id')
+                ->count('game_id');
 
-        if ($favouriteGameCount >= self::EXPLORER_GAME_COUNT) {
-            $this->award($user, 'explorer');
+            if ($favouriteGameCount >= self::EXPLORER_GAME_COUNT) {
+                $this->award($user, 'explorer');
+            }
         }
 
-        // Guarded — these tables land with the comments / follow features.
-        if (Schema::hasTable('news_comments')
+        if (! $owned->has('commentator')
+            && Schema::hasTable('news_comments')
             && DB::table('news_comments')->where('user_id', $user->id)->count() >= self::COMMENTATOR_COMMENT_COUNT) {
             $this->award($user, 'commentator');
         }
 
-        if (Schema::hasTable('user_follows')
+        if (! $owned->has('popular')
+            && Schema::hasTable('user_follows')
             && DB::table('user_follows')->where('followed_id', $user->id)->count() >= self::POPULAR_FOLLOWER_COUNT) {
             $this->award($user, 'popular');
         }
     }
 
+    /** @return array<int, array<string, mixed>> */
     public function forUser(User $user): array
     {
         return $user->achievements

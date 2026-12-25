@@ -65,11 +65,13 @@ class ServerSnapshot extends Model
         'recorded_at' => 'datetime',
     ];
 
+    /** @return BelongsTo<Server, $this> */
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
     }
 
+    /** @return HasMany<ServerPlayer, $this> */
     public function players(): HasMany
     {
         return $this->hasMany(ServerPlayer::class, 'snapshot_id');

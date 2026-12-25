@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\WebauthnCredentialFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class WebauthnCredential extends Model
 {
+    /** @use HasFactory<WebauthnCredentialFactory> */
     use HasFactory;
 
     protected $fillable = ['user_id', 'name', 'credential_id', 'public_key', 'sign_counter', 'last_used_at'];
@@ -32,6 +34,7 @@ class WebauthnCredential extends Model
         return ['last_used_at' => 'datetime'];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

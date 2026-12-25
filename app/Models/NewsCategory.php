@@ -50,11 +50,13 @@ class NewsCategory extends Model
 
     protected $casts = ['sort_order' => 'integer'];
 
+    /** @return HasMany<NewsArticle, $this> */
     public function articles(): HasMany
     {
         return $this->hasMany(NewsArticle::class, 'category_id');
     }
 
+    /** @return HasMany<NewsArticle, $this> */
     public function publishedArticles(): HasMany
     {
         return $this->hasMany(NewsArticle::class, 'category_id')

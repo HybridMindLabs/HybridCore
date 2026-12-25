@@ -92,11 +92,16 @@ class StripeGateway implements PaymentGateway
 
     public function parseWebhook(Request $request): ?PaymentWebhookEvent
     {
+        $webhookSecret = $this->config['webhook_secret'] ?? '';
+        if ($webhookSecret === '') {
+            return null;
+        }
+
         try {
             $event = Webhook::constructEvent(
                 $request->getContent(),
                 $request->header('Stripe-Signature', ''),
-                $this->config['webhook_secret'] ?? '',
+                $webhookSecret,
             );
         } catch (UnexpectedValueException|SignatureVerificationException) {
             return null;
@@ -117,7 +122,8 @@ class StripeGateway implements PaymentGateway
                 )
                 : new PaymentWebhookEvent(
                     type: 'payment',
-                    externalId: $object['payment_intent'],
+                    externalId: $object['payment_intent'] ?? '',
+                    referenceId: $object['client_reference_id'] ?? null,
                     status: 'paid',
                     rawPayload: $raw,
                 ),

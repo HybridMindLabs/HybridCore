@@ -34,8 +34,6 @@ use App\Http\Controllers\Web\SessionController;
 use App\Http\Controllers\Web\TransactionController;
 use App\Http\Controllers\Web\TwoFactorController;
 use App\Http\Middleware\EnsureAppIsInstalled;
-use App\Http\Middleware\EnsureNotInMaintenance;
-use App\Services\Localization\LocaleService;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Illuminate\Support\Facades\Route;
 
@@ -49,7 +47,7 @@ use Illuminate\Support\Facades\Route;
 | Extension-registered public routes are loaded by ExtensionServiceProvider.
 */
 
-Route::middleware([EnsureAppIsInstalled::class, EnsureNotInMaintenance::class])
+Route::middleware([EnsureAppIsInstalled::class])
     ->group(function (): void {
         Route::get('/', [HomeController::class, 'index'])->name('home');
 
@@ -108,15 +106,15 @@ Route::middleware([EnsureAppIsInstalled::class, EnsureNotInMaintenance::class])
 
             // Sessions
             Route::delete('/account/sessions/{session}', [SessionController::class, 'destroy'])->name('account.sessions.destroy');
-            Route::delete('/account/sessions', [SessionController::class, 'destroyOthers'])->name('account.sessions.destroy-others');
+            Route::delete('/account/sessions', [SessionController::class, 'destroyOthers'])->middleware('throttle:6,1,account-sessions-destroy')->name('account.sessions.destroy-others');
 
             // 2FA
             Route::post('/account/two-factor/setup', [TwoFactorController::class, 'setup'])->name('account.2fa.setup');
             // Throttled like the login challenge is: a 6-digit code is only a
             // million guesses, and confirm() had no limit at all.
             Route::post('/account/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1,account-2fa-confirm')->name('account.2fa.confirm');
-            Route::delete('/account/two-factor', [TwoFactorController::class, 'disable'])->name('account.2fa.disable');
-            Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateCodes'])->name('account.2fa.recovery-codes');
+            Route::delete('/account/two-factor', [TwoFactorController::class, 'disable'])->middleware('throttle:6,1,account-2fa-disable')->name('account.2fa.disable');
+            Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateCodes'])->middleware('throttle:6,1,account-2fa-recovery')->name('account.2fa.recovery-codes');
 
             // Passkeys (WebAuthn) — an additional/alternative second factor.
             Route::post('/account/two-factor/webauthn/options', [TwoFactorController::class, 'webauthnRegisterOptions'])->name('account.2fa.webauthn.options');
@@ -153,13 +151,12 @@ Route::middleware([EnsureAppIsInstalled::class, EnsureNotInMaintenance::class])
 
             // Favorites
             Route::get('/account/favorites', [AccountController::class, 'favorites'])->name('account.favorites');
-            Route::post('/account/favorites/{server}', [AccountController::class, 'toggleFavorite'])->name('account.favorites.toggle');
 
             // Activity log
             Route::get('/account/activity', [AccountController::class, 'activityLog'])->name('account.activity');
 
             // Account danger zone
-            Route::post('/account/delete', [AccountController::class, 'deleteAccount'])->name('account.delete');
+            Route::post('/account/delete', [AccountController::class, 'deleteAccount'])->middleware('throttle:5,1,account-delete')->name('account.delete');
             Route::post('/account/export', [AccountController::class, 'exportData'])->name('account.export')->middleware('throttle:3,10,account-export');
             Route::get('/account/export/{filename}', [AccountController::class, 'downloadExport'])->name('account.export.download');
         });
@@ -269,12 +266,10 @@ Route::middleware([EnsureAppIsInstalled::class, EnsureNotInMaintenance::class])
         // Route files are loaded on every application boot — including
         // artisan commands like package:discover that run before the
         // database exists (fresh installs, CI) — so this must never throw.
-        try {
-            $localeCodes = app(LocaleService::class)->supportedCodes();
-        } catch (Throwable) {
-            $localeCodes = ['en', 'bg'];
-        }
-        $localePattern = implode('|', array_map('preg_quote', $localeCodes));
+        // Constrained from static config (never DB) so route:cache stays portable
+        // and booting routes never issues a database query.
+        $localeCodes = array_keys((array) config('localization.available_locales', ['en' => [], 'bg' => []]));
+        $localePattern = implode('|', array_map('preg_quote', $localeCodes ?: ['en', 'bg']));
         Route::prefix('{locale}')->where(['locale' => $localePattern])->group(function (): void {
             Route::get('/', [HomeController::class, 'index'])->name('home.localized');
             Route::get('/servers', [GameServerController::class, 'index'])->name('servers.index.localized');

@@ -33,6 +33,7 @@ class ExtensionSetting extends Model
 {
     protected $fillable = ['extension_id', 'key', 'value', 'type'];
 
+    /** @return BelongsTo<Extension, $this> */
     public function extension(): BelongsTo
     {
         return $this->belongsTo(Extension::class);

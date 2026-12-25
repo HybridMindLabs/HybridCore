@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowUp, ChevronLeft, ChevronRight, Tag } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import PublicLayout from '@/layouts/PublicLayout.vue';
 import ExtensionSlot from '@/components/Core/ExtensionSlot.vue';
 import ArticleComments from '@/components/News/ArticleComments.vue';
@@ -9,6 +9,7 @@ import ArticleHero from '@/components/News/ArticleHero.vue';
 import ArticleSidebar from '@/components/News/ArticleSidebar.vue';
 import type { Article, ArticleSummary, CommentPage } from '@/components/News/articleTypes';
 import { useLocale } from '@/composables/useLocale';
+import { useReadingProgress } from '@/composables/useReadingProgress';
 import { useTheme } from '@/composables/useTheme';
 
 const props = defineProps<{
@@ -41,31 +42,8 @@ const jsonLd = computed(() => JSON.stringify({
 }).replace(/</g, '\\u003c'));
 
 // ── Reading progress + back to top ───────────────────────────────
-const readingProgress = ref(0);
-const showBackToTop = ref(false);
 const articleEl = ref<HTMLElement | null>(null);
-
-function updateProgress() {
-    const el = articleEl.value;
-    if (!el) return;
-
-    // Shown once scrolling back up by hand stops being the fastest way — about one viewport in.
-    showBackToTop.value = window.scrollY > window.innerHeight;
-
-    const start = el.offsetTop;
-    const scrollable = el.offsetHeight - window.innerHeight;
-    readingProgress.value = scrollable <= 0
-        ? (window.scrollY > start ? 100 : 0)
-        : Math.min(100, Math.max(0, Math.round(((window.scrollY - start) / scrollable) * 100)));
-}
-
-onMounted(() => window.addEventListener('scroll', updateProgress, { passive: true }));
-onBeforeUnmount(() => window.removeEventListener('scroll', updateProgress));
-
-function backToTop() {
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
-}
+const { readingProgress, showBackToTop, backToTop } = useReadingProgress(articleEl);
 
 const navCard = computed(() => dark.value
     ? 'border-zinc-800/70 bg-[#111113] hover:border-zinc-700/60'

@@ -4,12 +4,17 @@ namespace App\Services\Extensions;
 
 use App\Models\Extension;
 use App\Services\SettingsService;
+use App\Support\HostSafety;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use Throwable;
+use ZipArchive;
 
 /**
  * Discovers newer releases of installed extensions.
@@ -236,6 +241,8 @@ class ExtensionUpdateService
             throw new RuntimeException('The downloaded update failed signature verification.');
         }
 
+        $this->assertArchiveMatchesExtension($path, $extension);
+
         // confirmImport consumes the staged file and performs every safety
         // check; it also fires the EXTENSION_UPDATED hook on a version change.
         $updated = $this->manager->confirmImport($token);
@@ -243,6 +250,38 @@ class ExtensionUpdateService
         Cache::forget(self::CACHE_PREFIX.$extension->slug);
 
         return $updated;
+    }
+
+    /** Ensure a compromised update feed for Extension A cannot install or overwrite Extension B. */
+    private function assertArchiveMatchesExtension(string $path, Extension $extension): void
+    {
+        $zip = new ZipArchive;
+        if ($zip->open($path) !== true) {
+            return; // Let confirmImport surface the standard ZIP-open failure.
+        }
+
+        try {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = $zip->getNameIndex($i);
+                if (! is_string($name)) {
+                    continue;
+                }
+                if ($name === 'extension.json' || preg_match('#^[^/]+/extension\.json$#', $name) === 1) {
+                    $raw = $zip->getFromIndex($i);
+                    $manifest = is_string($raw) ? json_decode($raw, true) : null;
+                    if (is_array($manifest)) {
+                        $archiveSlug = $manifest['slug'] ?? $manifest['id'] ?? null;
+                        if (is_string($archiveSlug) && $archiveSlug !== '' && $archiveSlug !== $extension->slug) {
+                            @unlink($path);
+                            throw new RuntimeException("Update archive slug \"{$archiveSlug}\" does not match \"{$extension->slug}\".");
+                        }
+                    }
+                    break;
+                }
+            }
+        } finally {
+            $zip->close();
+        }
     }
 
     /** Drop the cached release, so the next check goes back to the network. */
@@ -293,7 +332,7 @@ class ExtensionUpdateService
     {
         $url = $extension->metadata['update_url'] ?? null;
 
-        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
+        return is_string($url) && HostSafety::isSafePublicUrl($url, requireHttps: true) ? $url : null;
     }
 
     /** The stored credential for a paid extension, if one has been entered. */
@@ -330,9 +369,26 @@ class ExtensionUpdateService
 
     private function request(string $url, ?string $credential): Response
     {
-        $request = Http::timeout(8)->accept('application/json');
+        $request = Http::timeout(8)
+            ->accept('application/json')
+            ->withOptions(['allow_redirects' => $this->safeRedirectOptions()]);
 
         return ($credential === null ? $request : $request->withToken($credential))->get($url);
+    }
+
+    /** @return array<string, mixed> */
+    private function safeRedirectOptions(): array
+    {
+        return [
+            'max' => 5,
+            'strict' => true,
+            'protocols' => ['https'],
+            'on_redirect' => static function (RequestInterface $request, ResponseInterface $response, UriInterface $uri): void {
+                if (! HostSafety::isSafePublicUrl((string) $uri, requireHttps: true)) {
+                    throw new RuntimeException('Blocked redirect to unsafe host.');
+                }
+            },
+        ];
     }
 
     /**
@@ -379,17 +435,21 @@ class ExtensionUpdateService
         $version = $data['version'] ?? null;
         $download = $data['download_url'] ?? null;
 
-        // An update we cannot fetch over HTTPS is not an update we can trust.
+        // An update we cannot fetch over HTTPS from a public host is not an update we can trust.
         if (! is_string($version) || $version === ''
-            || ! is_string($download) || ! str_starts_with($download, 'https://')) {
+            || ! is_string($download) || ! HostSafety::isSafePublicUrl($download, requireHttps: true)) {
             return $failed(self::NO_RELEASE);
         }
+
+        $releasePageUrl = is_string($data['url'] ?? null) && preg_match('#^https?://#i', $data['url']) === 1
+            ? $data['url']
+            : $download;
 
         return ['state' => self::AVAILABLE, 'release' => [
             'version' => ltrim($version, 'v'),
             'download_url' => $download,
             'notes' => mb_substr((string) ($data['notes'] ?? ''), 0, 4000),
-            'url' => is_string($data['url'] ?? null) ? $data['url'] : $download,
+            'url' => $releasePageUrl,
             'signature' => is_string($data['signature'] ?? null) ? $data['signature'] : null,
         ]];
     }
@@ -460,7 +520,14 @@ class ExtensionUpdateService
 
     private function downloadTo(string $url, string $path, ?string $license = null): void
     {
-        $request = Http::timeout(60)->withOptions(['stream' => false]);
+        if (! HostSafety::isSafePublicUrl($url, requireHttps: true)) {
+            throw new RuntimeException('the download URL is not a safe public HTTPS host');
+        }
+
+        $request = Http::timeout(60)->withOptions([
+            'stream' => true,
+            'allow_redirects' => $this->safeRedirectOptions(),
+        ]);
 
         if ($license !== null) {
             // GitHub serves a release asset's bytes only when asked for them
@@ -474,14 +541,34 @@ class ExtensionUpdateService
             throw new RuntimeException("the server answered {$response->status()}");
         }
 
-        $body = $response->body();
-
-        if (strlen($body) > self::MAX_ARCHIVE_BYTES) {
+        $contentLength = $response->header('Content-Length');
+        if (ctype_digit($contentLength) && (int) $contentLength > self::MAX_ARCHIVE_BYTES) {
             throw new RuntimeException('the archive is larger than the 64 MB limit');
         }
 
-        if (file_put_contents($path, $body) === false) {
+        $stream = $response->toPsrResponse()->getBody();
+        $out = fopen($path, 'wb');
+        if ($out === false) {
             throw new RuntimeException('the archive could not be written to disk');
+        }
+
+        $written = 0;
+        try {
+            while (! $stream->eof()) {
+                $chunk = $stream->read(65536);
+                if ($chunk === '') {
+                    break;
+                }
+                $written += strlen($chunk);
+                if ($written > self::MAX_ARCHIVE_BYTES) {
+                    throw new RuntimeException('the archive is larger than the 64 MB limit');
+                }
+                if (fwrite($out, $chunk) === false) {
+                    throw new RuntimeException('the archive could not be written to disk');
+                }
+            }
+        } finally {
+            fclose($out);
         }
     }
 }

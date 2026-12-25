@@ -14,11 +14,19 @@ use App\Support\SafeMarkdown;
 use App\Support\Seo;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use League\CommonMark\MarkdownConverter;
 
 class NewsController extends Controller
 {
+    /** Columns needed for news cards/lists — omits heavy `body` TEXT column. */
+    private const CARD_COLUMNS = [
+        'id', 'title', 'slug', 'excerpt', 'featured_image', 'category_id',
+        'author_id', 'reading_time', 'views', 'is_pinned', 'is_featured',
+        'status', 'published_at',
+    ];
+
     private MarkdownConverter $markdown;
 
     public function __construct()
@@ -30,7 +38,8 @@ class NewsController extends Controller
     public function index(Request $request): \Inertia\Response
     {
         $query = NewsArticle::published()
-            ->with(['category', 'author', 'tags'])
+            ->select(self::CARD_COLUMNS)
+            ->with(['category:id,name,slug,color', 'author:id,name,avatar', 'tags:id,name,slug'])
             ->orderByDesc('is_pinned')
             ->orderByDesc('published_at');
 
@@ -63,7 +72,14 @@ class NewsController extends Controller
             'categories' => NewsCategory::withCount('publishedArticles as articles_count')
                 ->orderBy('sort_order')
                 ->get(['id', 'name', 'slug', 'color', 'icon']),
-            'featuredArticles' => NewsArticle::published()->where('is_featured', true)->with(['category', 'author'])->orderByDesc('published_at')->limit(3)->get()->map(fn ($a) => $this->articleCard($a)),
+            'featuredArticles' => NewsArticle::published()
+                ->select(self::CARD_COLUMNS)
+                ->where('is_featured', true)
+                ->with(['category:id,name,slug,color', 'author:id,name,avatar'])
+                ->orderByDesc('published_at')
+                ->limit(3)
+                ->get()
+                ->map(fn ($a) => $this->articleCard($a)),
             'currentCategory' => $request->category,
             // The heading printed the raw slug from the query string. These
             // params predate the dedicated /news/category and /news/tag pages
@@ -87,25 +103,31 @@ class NewsController extends Controller
 
         $this->recordView($request, $article);
 
-        // The format column was written and validated but never acted on, so a
-        // markdown article was handed to v-html as-is and readers saw literal
-        // "## Heading" and "[text](url)" on the page.
-        $body = match ($article->format) {
-            // Staff-written HTML is cleaned the same way pages are.
-            'html' => HtmlSanitizer::clean((string) $article->body),
-            default => $this->markdown->convert((string) $article->body)->getContent(),
-        };
-        ['html' => $body, 'headings' => $headings] = HeadingAnchors::add($body);
+        // Cache the sanitized HTML + headings keyed by updated_at so HTMLPurifier
+        // and CommonMark don't re-run on every single article page load.
+        $renderCacheKey = 'news.rendered.'.$article->id.'.'.($article->updated_at?->getTimestamp() ?? 0);
+        /** @var array{html: string, headings: array<int, array{id: string, text: string, level: int}>} $rendered */
+        $rendered = Cache::remember($renderCacheKey, 3600, function () use ($article): array {
+            $html = match ($article->format) {
+                'html' => HtmlSanitizer::clean((string) $article->body),
+                default => $this->markdown->convert((string) $article->body)->getContent(),
+            };
+
+            return HeadingAnchors::add($html);
+        });
+        $body = $rendered['html'];
+        $headings = $rendered['headings'];
 
         $comments = $article->comments()
-            ->with('user')
+            ->with('user:id,username,name,avatar')
             ->latest()
             ->paginate(20, ['*'], 'comments_page');
 
         $related = NewsArticle::published()
+            ->select(self::CARD_COLUMNS)
             ->where('id', '!=', $article->id)
             ->where('category_id', $article->category_id)
-            ->with(['category', 'author'])
+            ->with(['category:id,name,slug,color', 'author:id,name,avatar'])
             ->orderByDesc('published_at')
             ->limit(3)
             ->get()
@@ -185,8 +207,9 @@ class NewsController extends Controller
     public function category(Request $request, NewsCategory $category): \Inertia\Response
     {
         $articles = NewsArticle::published()
+            ->select(self::CARD_COLUMNS)
             ->where('category_id', $category->id)
-            ->with(['category', 'author', 'tags'])
+            ->with(['category:id,name,slug,color', 'author:id,name,avatar', 'tags:id,name,slug'])
             ->orderByDesc('is_pinned')
             ->orderByDesc('published_at')
             ->paginate(12)
@@ -203,8 +226,9 @@ class NewsController extends Controller
     public function tag(Request $request, NewsTag $tag): \Inertia\Response
     {
         $articles = NewsArticle::published()
+            ->select(self::CARD_COLUMNS)
             ->whereHas('tags', fn ($q) => $q->where('news_tags.id', $tag->id))
-            ->with(['category', 'author', 'tags'])
+            ->with(['category:id,name,slug,color', 'author:id,name,avatar', 'tags:id,name,slug'])
             ->orderByDesc('published_at')
             ->paginate(12)
             ->withQueryString()
@@ -219,47 +243,52 @@ class NewsController extends Controller
 
     public function feed(): Response
     {
-        $articles = NewsArticle::published()
-            ->with(['category', 'author'])
-            ->orderByDesc('published_at')
-            ->limit(20)
-            ->get();
+        $locale = app()->getLocale();
+        $xml = Cache::remember('news.rss.'.$locale, 300, function () use ($locale): string {
+            $articles = NewsArticle::published()
+                ->select(['id', 'title', 'slug', 'excerpt', 'category_id', 'published_at'])
+                ->with('category:id,name')
+                ->orderByDesc('published_at')
+                ->limit(20)
+                ->get();
 
-        $appName = config('app.name');
-        $siteUrl = Seo::canonical('/');
-        $feedUrl = Seo::canonical('/news/feed.xml');
+            $appName = config('app.name');
+            $siteUrl = Seo::canonical('/');
+            $feedUrl = Seo::canonical('/news/feed.xml');
 
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $xml .= '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">'."\n";
-        $xml .= "<channel>\n";
-        $xml .= '  <title>'.e($appName)." News</title>\n";
-        $xml .= '  <link>'.e($siteUrl)."</link>\n";
-        $xml .= '  <description>Latest news from '.e($appName)."</description>\n";
-        $xml .= '  <language>'.e(str_replace('_', '-', app()->getLocale()))."</language>\n";
-        $xml .= '  <lastBuildDate>'.($articles->first()?->published_at?->format('r') ?? now()->format('r'))."</lastBuildDate>\n";
-        $xml .= '  <atom:link href="'.e($feedUrl).'" rel="self" type="application/rss+xml"/>'."\n";
+            $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
+            $xml .= '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">'."\n";
+            $xml .= "<channel>\n";
+            $xml .= '  <title>'.e($appName)." News</title>\n";
+            $xml .= '  <link>'.e($siteUrl)."</link>\n";
+            $xml .= '  <description>Latest news from '.e($appName)."</description>\n";
+            $xml .= '  <language>'.e(str_replace('_', '-', $locale))."</language>\n";
+            $xml .= '  <lastBuildDate>'.($articles->first()?->published_at?->format('r') ?? now()->format('r'))."</lastBuildDate>\n";
+            $xml .= '  <atom:link href="'.e($feedUrl).'" rel="self" type="application/rss+xml"/>'."\n";
 
-        foreach ($articles as $a) {
-            $url = Seo::canonical('/news/'.$a->slug);
-            $xml .= "  <item>\n";
-            $xml .= '    <title>'.e($a->title)."</title>\n";
-            $xml .= '    <link>'.e($url)."</link>\n";
-            $xml .= '    <guid isPermaLink="true">'.e($url)."</guid>\n";
-            $xml .= '    <pubDate>'.$a->published_at->format('r')."</pubDate>\n";
-            if ($a->category) {
-                $xml .= '    <category>'.e($a->category->name)."</category>\n";
+            foreach ($articles as $a) {
+                $url = Seo::canonical('/news/'.$a->slug);
+                $xml .= "  <item>\n";
+                $xml .= '    <title>'.e($a->title)."</title>\n";
+                $xml .= '    <link>'.e($url)."</link>\n";
+                $xml .= '    <guid isPermaLink="true">'.e($url)."</guid>\n";
+                $xml .= '    <pubDate>'.$a->published_at->format('r')."</pubDate>\n";
+                if ($a->category) {
+                    $xml .= '    <category>'.e($a->category->name)."</category>\n";
+                }
+                if ($a->excerpt) {
+                    $xml .= '    <description>'.e($a->excerpt)."</description>\n";
+                }
+                $xml .= "  </item>\n";
             }
-            if ($a->excerpt) {
-                $xml .= '    <description>'.e($a->excerpt)."</description>\n";
-            }
-            $xml .= "  </item>\n";
-        }
 
-        $xml .= "</channel>\n</rss>";
+            return $xml."</channel>\n</rss>";
+        });
 
         return response($xml, 200, ['Content-Type' => 'application/rss+xml; charset=UTF-8']);
     }
 
+    /** @return array<string, mixed> */
     private function articleCard(NewsArticle $a): array
     {
         return [

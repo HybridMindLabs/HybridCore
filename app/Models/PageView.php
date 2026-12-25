@@ -46,6 +46,7 @@ class PageView extends Model
 
     protected $casts = ['is_bot' => 'boolean'];
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

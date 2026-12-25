@@ -18,7 +18,8 @@ const props = defineProps<{
 const { theme } = useTheme();
 const { t } = useLocale();
 const dark = computed(() => theme.value === 'dark');
-const auth = computed(() => usePage<{ auth: { user: unknown } | null }>().props.auth);
+const page = usePage<{ auth?: { user?: unknown } | null; registrationEnabled?: boolean }>();
+const user = computed(() => page.props.auth?.user ?? null);
 
 const animatedPlayers = useCountUp(computed(() => props.totalPlayers));
 
@@ -112,7 +113,7 @@ const topGames = computed(() => {
                             <ArrowRight :size="15" :stroke-width="2.2"
                                 class="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                         </Link>
-                        <Link v-if="!auth" :href="route('register')"
+                        <Link v-if="!user && page.props.registrationEnabled !== false" :href="route('register')"
                             class="inline-flex items-center font-bold text-[14px] px-6 py-3 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
                             :class="dark ? 'border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-600 hover:bg-white/[0.04]' : 'border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:bg-white'">
                             {{ t('home.create_account') }}

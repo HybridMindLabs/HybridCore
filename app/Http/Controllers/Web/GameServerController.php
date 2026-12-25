@@ -110,6 +110,8 @@ class GameServerController extends Controller
      * Aggregate activity for a whole game, built from the snapshots the query
      * scheduler already records. Cached for five minutes — snapshots land every
      * ~2 min, so this is never meaningfully stale.
+     *
+     * @return array<string, mixed>
      */
     private function gameInsights(Game $game): array
     {
@@ -135,6 +137,7 @@ class GameServerController extends Controller
      * One range of the activity series, padded to a fixed number of buckets.
      *
      * @param  Collection<int, int>  $serverIds
+     * @return array<string, mixed>
      */
     private function insightRange($serverIds, string $range): array
     {
@@ -215,7 +218,10 @@ class GameServerController extends Controller
         };
     }
 
-    /** @param  Collection<int, int>  $serverIds */
+    /**
+     * @param  Collection<int, int>  $serverIds
+     * @return array<int, array{map: string, share: int}>
+     */
     private function topMaps($serverIds): array
     {
         $maps = ServerSnapshot::query()
@@ -377,6 +383,7 @@ class GameServerController extends Controller
         return back();
     }
 
+    /** @return array<string, mixed> */
     private function formatServer(Server $server, ?ServerSnapshot $snapshot = null): array
     {
         $snapshot = $snapshot ?? $server->latestSnapshot;

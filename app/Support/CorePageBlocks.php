@@ -110,7 +110,10 @@ final class CorePageBlocks
         ], icon: 'Minus', category: 'layout', sort: 110, description: 'A line or empty space between blocks.');
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<int, array<string, mixed>>
+     */
     private static function servers(array $data): array
     {
         return Server::active()->visible()

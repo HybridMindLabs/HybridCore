@@ -10,70 +10,62 @@ use Illuminate\Support\Facades\DB;
 
 class AnalyticsService
 {
-    /** Detailed "who is online" — last 5 minutes. */
+    /**
+     * Detailed "who is online" — last 5 minutes.
+     *
+     * @return array{users: list<array{id: int, name: string, username: ?string, avatar: ?string}>, guests: int, bots: int}
+     */
     public function whoIsOnline(): array
     {
-        return Cache::remember('analytics.who_is_online', 30, function () {
-            $since = now()->subMinutes(5);
-
-            $rows = PageView::where('created_at', '>=', $since)
-                ->select('session_id', 'user_id', 'is_bot')
-                ->get();
-
-            $userIds = $rows->whereNotNull('user_id')->where('is_bot', false)->pluck('user_id')->unique();
-
-            $users = User::whereIn('id', $userIds)
-                ->get(['id', 'name', 'username', 'avatar'])
-                ->map(fn ($u) => [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'username' => $u->username,
-                    'avatar' => $u->avatar,
-                ]);
-
-            $humanRows = $rows->where('is_bot', false);
-            $guests = $humanRows->whereNull('user_id')->pluck('session_id')->unique()->count();
-            $bots = $rows->where('is_bot', true)->pluck('session_id')->unique()->count();
-
-            return [
-                'users' => $users->values()->all(),
-                'guests' => $guests,
-                'bots' => $bots,
-            ];
-        });
+        return Cache::remember('analytics.who_is_online', 30, fn () => $this->activeSince(now()->subMinutes(5)));
     }
 
-    /** Detailed "active last 24h". */
+    /**
+     * Detailed "active last 24h".
+     *
+     * @return array{users: list<array{id: int, name: string, username: ?string, avatar: ?string}>, guests: int, bots: int}
+     */
     public function activeToday(): array
     {
-        return Cache::remember('analytics.active_today', 120, function () {
-            $since = now()->subHours(24);
+        return Cache::remember('analytics.active_today', 120, fn () => $this->activeSince(now()->subHours(24)));
+    }
 
-            $rows = PageView::where('created_at', '>=', $since)
-                ->select('session_id', 'user_id', 'is_bot')
-                ->get();
+    /** @return array{users: list<array{id: int, name: string, username: ?string, avatar: ?string}>, guests: int, bots: int} */
+    private function activeSince(Carbon $since): array
+    {
+        $counts = DB::table('page_views')
+            ->where('created_at', '>=', $since)
+            ->selectRaw(
+                'COUNT(DISTINCT CASE WHEN is_bot = 0 AND user_id IS NULL THEN session_id END) AS guests, '
+                .'COUNT(DISTINCT CASE WHEN is_bot = 1 THEN session_id END) AS bots'
+            )
+            ->first();
 
-            $userIds = $rows->whereNotNull('user_id')->where('is_bot', false)->pluck('user_id')->unique();
+        $userIds = DB::table('page_views')
+            ->where('created_at', '>=', $since)
+            ->where('is_bot', false)
+            ->whereNotNull('user_id')
+            ->distinct()
+            ->pluck('user_id');
 
-            $users = User::whereIn('id', $userIds)
+        $users = $userIds->isEmpty()
+            ? []
+            : User::whereIn('id', $userIds)
                 ->get(['id', 'name', 'username', 'avatar'])
-                ->map(fn ($u) => [
+                ->map(static fn (User $u): array => [
                     'id' => $u->id,
                     'name' => $u->name,
                     'username' => $u->username,
                     'avatar' => $u->avatar,
-                ]);
+                ])
+                ->values()
+                ->all();
 
-            $humanRows = $rows->where('is_bot', false);
-            $guests = $humanRows->whereNull('user_id')->pluck('session_id')->unique()->count();
-            $bots = $rows->where('is_bot', true)->pluck('session_id')->unique()->count();
-
-            return [
-                'users' => $users->values()->all(),
-                'guests' => $guests,
-                'bots' => $bots,
-            ];
-        });
+        return [
+            'users' => $users,
+            'guests' => (int) ($counts?->guests ?? 0),
+            'bots' => (int) ($counts?->bots ?? 0),
+        ];
     }
 
     /** Visitors online in the last 5 minutes (non-bot unique sessions). */
@@ -85,7 +77,11 @@ class AnalyticsService
             ->count('session_id'));
     }
 
-    /** Summary stats for a given date (defaults to today). */
+    /**
+     * Summary stats for a given date (defaults to today).
+     *
+     * @return array{total: int, bots: int, humans: int, unique: int, registered: int}
+     */
     public function daySummary(?Carbon $date = null): array
     {
         $date ??= today();
@@ -93,19 +89,34 @@ class AnalyticsService
         $end = $date->copy()->endOfDay();
 
         return Cache::remember("analytics.day.{$date->toDateString()}", 120, function () use ($start, $end) {
-            $rows = PageView::whereBetween('created_at', [$start, $end]);
+            $agg = DB::table('page_views')
+                ->whereBetween('created_at', [$start, $end])
+                ->selectRaw(
+                    'COUNT(*) AS total, '
+                    .'SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) AS bots, '
+                    .'COUNT(DISTINCT CASE WHEN is_bot = 0 THEN session_id END) AS unique_sessions, '
+                    .'COUNT(DISTINCT CASE WHEN is_bot = 0 AND user_id IS NOT NULL THEN user_id END) AS registered'
+                )
+                ->first();
 
-            $total = (clone $rows)->count();
-            $bots = (clone $rows)->where('is_bot', true)->count();
-            $humans = $total - $bots;
-            $unique = (clone $rows)->where('is_bot', false)->distinct('session_id')->count('session_id');
-            $registered = (clone $rows)->where('is_bot', false)->whereNotNull('user_id')->distinct('user_id')->count('user_id');
+            $total = (int) ($agg?->total ?? 0);
+            $bots = (int) ($agg?->bots ?? 0);
 
-            return compact('total', 'bots', 'humans', 'unique', 'registered');
+            return [
+                'total' => $total,
+                'bots' => $bots,
+                'humans' => $total - $bots,
+                'unique' => (int) ($agg?->unique_sessions ?? 0),
+                'registered' => (int) ($agg?->registered ?? 0),
+            ];
         });
     }
 
-    /** Daily visit totals for the last N days (humans only). */
+    /**
+     * Daily visit totals for the last N days (humans only).
+     *
+     * @return list<array{date: string, total: int, unique: int, bots: int}>
+     */
     public function dailyChart(int $days = 30): array
     {
         return Cache::remember("analytics.chart.{$days}", 300, function () use ($days) {
@@ -138,7 +149,11 @@ class AnalyticsService
         });
     }
 
-    /** Top N pages by human views today. */
+    /**
+     * Top N pages by human views today.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     public function topPages(int $limit = 10, ?Carbon $date = null): array
     {
         $date ??= today();
@@ -146,7 +161,7 @@ class AnalyticsService
         return Cache::remember("analytics.top_pages.{$date->toDateString()}", 120, function () use ($limit, $date) {
             return PageView::select('path', DB::raw('COUNT(*) as views'))
                 ->where('is_bot', false)
-                ->whereDate('created_at', $date)
+                ->whereBetween('created_at', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
                 ->groupBy('path')
                 ->orderByDesc('views')
                 ->limit($limit)
@@ -155,7 +170,11 @@ class AnalyticsService
         });
     }
 
-    /** Device breakdown for today (humans only). */
+    /**
+     * Device breakdown for today (humans only).
+     *
+     * @return array<string, int>
+     */
     public function deviceBreakdown(?Carbon $date = null): array
     {
         $date ??= today();
@@ -163,16 +182,24 @@ class AnalyticsService
         return Cache::remember("analytics.devices.{$date->toDateString()}", 120, function () use ($date) {
             return PageView::select('device_type', DB::raw('COUNT(*) as count'))
                 ->where('is_bot', false)
-                ->whereDate('created_at', $date)
+                ->whereBetween('created_at', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
                 ->groupBy('device_type')
                 ->pluck('count', 'device_type')
                 ->toArray();
         });
     }
 
-    /** Delete rows older than $days days. Called by scheduler. */
+    /** Delete rows older than $days days in bounded batches. Called by scheduler. */
     public function prune(int $days = 90): int
     {
-        return PageView::where('created_at', '<', now()->subDays($days))->delete();
+        $cutoff = now()->subDays($days);
+        $total = 0;
+
+        do {
+            $deleted = PageView::where('created_at', '<', $cutoff)->limit(5000)->delete();
+            $total += $deleted;
+        } while ($deleted === 5000);
+
+        return $total;
     }
 }

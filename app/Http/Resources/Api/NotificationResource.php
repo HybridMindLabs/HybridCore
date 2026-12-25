@@ -8,6 +8,7 @@ use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationResource extends JsonResource
 {
+    /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
         /** @var DatabaseNotification $notification */

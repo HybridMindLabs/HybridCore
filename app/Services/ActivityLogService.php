@@ -13,6 +13,7 @@ class ActivityLogService
     private const SENSITIVE_KEYS = ['password', 'password_confirmation', 'secret', 'token', 'api_key', 'app_key', 'db_password', 'mail_password',
         'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'bridge_token_hash'];
 
+    /** @param  array<int|string, mixed>|null  $properties */
     public function log(
         string $event,
         string $description,
@@ -49,6 +50,9 @@ class ActivityLogService
     /**
      * Recursively mask sensitive values in logged properties. The key stays so
      * the log still shows that a secret changed — only its value is hidden.
+     *
+     * @param  array<int|string, mixed>  $properties
+     * @return array<int|string, mixed>
      */
     private function scrub(array $properties): array
     {

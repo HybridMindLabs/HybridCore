@@ -7,6 +7,7 @@ use App\Services\DatabaseBackupService;
 use App\Services\SettingsService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Carbon;
 
 class RunScheduledBackupJob implements ShouldQueue
@@ -22,6 +23,12 @@ class RunScheduledBackupJob implements ShouldQueue
     // setup immediately.
     public int $tries = 1;
 
+    /** @return array<int, object> */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('scheduled-backup'))->expireAfter(660)];
+    }
+
     /** Cheap check run every minute by the scheduler; only dispatches the heavy job when actually due. */
     public static function isDue(): bool
     {
@@ -32,7 +39,10 @@ class RunScheduledBackupJob implements ShouldQueue
             return false;
         }
 
-        if (now()->format('H:i') !== (string) $settings->get('backup_time', '03:00')) {
+        $tz = (string) (config('app.schedule_timezone') ?: config('app.timezone', 'UTC'));
+        $now = now($tz);
+
+        if ($now->format('H:i') !== (string) $settings->get('backup_time', '03:00')) {
             return false;
         }
 
@@ -51,7 +61,7 @@ class RunScheduledBackupJob implements ShouldQueue
         // Whole calendar days: the last run is stamped a few seconds after the
         // scheduled minute, so counting 24-hour periods would skip a day.
         return $interval !== null
-            && Carbon::parse($lastRun)->setTimezone(now()->getTimezone())->startOfDay()->addDays($interval)->lte(now());
+            && Carbon::parse($lastRun)->setTimezone($tz)->startOfDay()->addDays($interval)->lte($now);
     }
 
     public function handle(DatabaseBackupService $backups, SettingsService $settings, ActivityLogService $activity): void
