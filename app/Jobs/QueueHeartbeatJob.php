@@ -2,12 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Services\SystemHealthService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Dispatched every minute by the scheduler (routes/console.php) so the admin
@@ -25,6 +25,6 @@ class QueueHeartbeatJob implements ShouldQueue
 
     public function handle(): void
     {
-        Cache::put('health.queue_worker_last_run', now()->toIso8601String(), now()->addHour());
+        SystemHealthService::beat('queue-worker');
     }
 }

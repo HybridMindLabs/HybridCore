@@ -14,8 +14,8 @@ use App\Services\AnalyticsService;
 use App\Services\Bridge\BridgeService;
 use App\Services\Media\MediaLibrary;
 use App\Services\SettingsService;
+use App\Services\SystemHealthService;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
@@ -168,7 +168,7 @@ Schedule::call(function () {
 
 // Heartbeats for the admin System Health page — see SystemHealthController::checks().
 Schedule::call(function () {
-    Cache::put('health.scheduler_last_run', now()->toIso8601String(), now()->addHour());
+    SystemHealthService::beat('scheduler');
 })->everyMinute()->name('health-scheduler-heartbeat');
 
 Schedule::job(new QueueHeartbeatJob)->everyMinute()->name('health-queue-heartbeat');

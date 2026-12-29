@@ -133,7 +133,7 @@ class SystemHealthService
         $checks[] = [
             ...$this->heartbeatCheck(
                 label: 'Scheduler',
-                cacheKey: 'health.scheduler_last_run',
+                heartbeat: 'scheduler',
                 staleAfterMinutes: 3,
                 missingDetail: 'No heartbeat yet — nothing is running the scheduler. Run "php artisan hybridcore:systemd" for a service that does.',
             ),
@@ -143,7 +143,7 @@ class SystemHealthService
         $checks[] = [
             ...$this->heartbeatCheck(
                 label: 'Queue Worker',
-                cacheKey: 'health.queue_worker_last_run',
+                heartbeat: 'queue-worker',
                 staleAfterMinutes: 3,
                 missingDetail: 'No heartbeat yet — no worker has processed a job. Run "php artisan hybridcore:systemd" for a service that keeps one running.',
             ),
@@ -328,11 +328,26 @@ class SystemHealthService
     }
 
     /**
+     * Record a background-service heartbeat. Kept in a file, not the cache,
+     * so "Clear cache" does not make running services look dead.
+     */
+    public static function beat(string $name): void
+    {
+        $dir = storage_path('framework/heartbeats');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        @file_put_contents($dir.'/'.$name, now()->toIso8601String(), LOCK_EX);
+    }
+
+    /**
      * @return array{label: string, status: string, detail: string, fix?: string}
      */
-    private function heartbeatCheck(string $label, string $cacheKey, int $staleAfterMinutes, string $missingDetail): array
+    private function heartbeatCheck(string $label, string $heartbeat, int $staleAfterMinutes, string $missingDetail): array
     {
-        $lastRun = Cache::get($cacheKey);
+        $file = storage_path('framework/heartbeats/'.$heartbeat);
+        $lastRun = is_file($file) ? trim((string) @file_get_contents($file)) : null;
 
         if (! $lastRun) {
             return ['label' => $label, 'status' => 'warn', 'detail' => $missingDetail];

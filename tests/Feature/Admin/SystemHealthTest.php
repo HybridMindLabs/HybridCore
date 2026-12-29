@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\User;
 use App\Services\SystemHealthService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class SystemHealthTest extends TestCase
@@ -50,7 +49,8 @@ class SystemHealthTest extends TestCase
     public function test_scheduler_heartbeat_is_readable_and_goes_stale(): void
     {
         $this->freezeTime();
-        Cache::put('health.scheduler_last_run', now()->toIso8601String(), now()->addHour());
+        SystemHealthService::beat('scheduler');
+        $this->artisan('cache:clear');
 
         $scheduler = fn (): array => collect(app(SystemHealthService::class)->runChecks())->firstWhere('label', 'Scheduler');
 
@@ -61,6 +61,8 @@ class SystemHealthTest extends TestCase
         $this->travel(10)->minutes();
         $this->assertSame('fail', $scheduler()['status']);
         $this->assertSame('Stale — last heartbeat 10 min ago (expected every minute)', $scheduler()['detail']);
+
+        @unlink(storage_path('framework/heartbeats/scheduler'));
     }
 
     public function test_clear_cache_action(): void
