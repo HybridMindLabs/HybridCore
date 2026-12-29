@@ -181,7 +181,7 @@ function filterLabel(f: 'all' | Group): string {
                         :key="f"
                         type="button"
                         class="px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors"
-                        :class="filter === f ? 'bg-blue-500/15 text-blue-300' : 'text-zinc-500 hover:text-zinc-200 hover:bg-admin-elevated'"
+                        :class="filter === f ? 'bg-blue-500/15 text-blue-300' : 'text-zinc-400 hover:text-zinc-200 hover:bg-admin-elevated'"
                         :aria-pressed="filter === f"
                         @click="filter = f; input?.focus()"
                     >{{ filterLabel(f) }}</button>
