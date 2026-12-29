@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Pulse\Contracts\Ingest;
 
 Artisan::command('hybridcore:media:scan', function (MediaLibrary $library) {
     $this->info('Added '.$library->scan().' image(s) to the media library.');
@@ -171,6 +172,14 @@ Schedule::call(function () {
 })->everyMinute()->name('health-scheduler-heartbeat');
 
 Schedule::job(new QueueHeartbeatJob)->everyMinute()->name('health-queue-heartbeat');
+
+// Pulse only trims on a 1-in-1000 ingest lottery, which a quiet site rarely
+// wins, so its tables grew far past PULSE_STORAGE_KEEP. Trim on a clock.
+Schedule::call(function () {
+    if (config('pulse.enabled')) {
+        app(Ingest::class)->trim();
+    }
+})->hourly()->name('pulse-trim')->withoutOverlapping();
 
 // Prune abandoned extension ZIP import previews (uploaded but never
 // confirmed or cancelled) — see ExtensionManager::previewZip()/confirmImport().
