@@ -3,10 +3,17 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 
 class DatabaseBackupService
 {
     private const FILENAME_PREFIX = 'hybridcore-db-';
+
+    /** Tables backed up as structure only: their rows are telemetry or transient state. */
+    private const STRUCTURE_ONLY_TABLES = [
+        'pulse_entries', 'pulse_aggregates', 'pulse_values',
+        'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches',
+    ];
 
     public function findMysqldump(): ?string
     {
@@ -56,21 +63,37 @@ class DatabaseBackupService
         $filename = self::FILENAME_PREFIX.now()->format('Y-m-d-His').'.sql';
         $filepath = $dir.'/'.$filename;
 
+        $prefix = (string) ($db['prefix'] ?? '');
+        $structureOnly = array_values(array_filter(
+            array_map(fn (string $table) => $prefix.$table, self::STRUCTURE_ONLY_TABLES),
+            fn (string $table) => Schema::hasTable(substr($table, strlen($prefix))),
+        ));
+
         // Pass MYSQL_PWD in the child process environment so the password never
         // appears in argv/ps output and never needs a temporary .cnf file on disk.
+        $base = [$mysqldump, '-h', $host, '-P', (string) $port, '-u', $user, '--single-transaction'];
         $result = Process::env(['MYSQL_PWD' => $password])
             ->timeout(600)
             ->run([
-                $mysqldump,
-                '-h', $host,
-                '-P', (string) $port,
-                '-u', $user,
-                '--single-transaction',
+                ...$base,
                 '--routines',
                 '--triggers',
+                ...array_map(fn (string $table) => "--ignore-table={$dbname}.{$table}", $structureOnly),
                 '--result-file='.$filepath,
                 $dbname,
             ]);
+
+        // Second pass appends empty CREATE TABLEs for the skipped tables, so a
+        // restore still has them. --ignore-table-data would do this in one
+        // pass but MySQL's mysqldump lacks it (MariaDB only).
+        if ($result->successful() && $structureOnly !== []) {
+            $result = Process::env(['MYSQL_PWD' => $password])
+                ->timeout(120)
+                ->run([...$base, '--no-data', '--skip-triggers', $dbname, ...$structureOnly]);
+            if ($result->successful()) {
+                file_put_contents($filepath, $result->output(), FILE_APPEND);
+            }
+        }
 
         if (! $result->successful() || ! file_exists($filepath) || filesize($filepath) === 0) {
             @unlink($filepath);
@@ -78,7 +101,36 @@ class DatabaseBackupService
             return ['ok' => false, 'error' => 'mysqldump failed. Check server logs.'];
         }
 
-        return ['ok' => true, 'filename' => $filename];
+        if (! $this->gzip($filepath)) {
+            return ['ok' => false, 'error' => 'Could not compress the database backup.'];
+        }
+
+        return ['ok' => true, 'filename' => $filename.'.gz'];
+    }
+
+    /** Replace $path with $path.gz, streamed in chunks so a large dump never sits in memory. */
+    private function gzip(string $path): bool
+    {
+        $in = fopen($path, 'rb');
+        $out = gzopen($path.'.gz', 'wb6');
+        if ($in === false || $out === false) {
+            return false;
+        }
+
+        try {
+            while (! feof($in)) {
+                if (gzwrite($out, (string) fread($in, 1024 * 1024)) === false) {
+                    return false;
+                }
+            }
+        } finally {
+            fclose($in);
+            gzclose($out);
+        }
+
+        unlink($path);
+
+        return true;
     }
 
     /**
@@ -89,7 +141,7 @@ class DatabaseBackupService
      */
     public function restore(string $filename): array
     {
-        if (! preg_match('/^'.preg_quote(self::FILENAME_PREFIX, '/').'[\d-]+\.sql$/', $filename)) {
+        if (! preg_match('/^'.preg_quote(self::FILENAME_PREFIX, '/').'[\d-]+\.sql(\.gz)?$/', $filename)) {
             return ['ok' => false, 'error' => 'That is not a database backup file.'];
         }
 
@@ -109,7 +161,7 @@ class DatabaseBackupService
 
         $db = (array) config('database.connections.'.config('database.default'));
 
-        $input = fopen($filepath, 'rb');
+        $input = fopen((str_ends_with($filename, '.gz') ? 'compress.zlib://' : '').$filepath, 'rb');
         if ($input === false) {
             return ['ok' => false, 'error' => 'Could not open backup file for reading.'];
         }
@@ -141,7 +193,7 @@ class DatabaseBackupService
             return 0;
         }
 
-        $files = glob($dir.'/'.self::FILENAME_PREFIX.'*.sql') ?: [];
+        $files = glob($dir.'/'.self::FILENAME_PREFIX.'*.{sql,sql.gz}', GLOB_BRACE) ?: [];
         if (count($files) <= $keep) {
             return 0;
         }

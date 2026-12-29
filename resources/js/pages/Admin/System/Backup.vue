@@ -158,7 +158,7 @@ const exports = [
                             <p class="text-zinc-500 text-xs leading-relaxed mb-4">
                                 Runs <code class="text-blue-400 font-mono">mysqldump --single-transaction</code> using
                                 your <code class="text-blue-400 font-mono">.env</code> credentials.
-                                The <code class="text-blue-400 font-mono">.sql</code> file is saved to
+                                The gzipped <code class="text-blue-400 font-mono">.sql.gz</code> file is saved to
                                 <code class="text-blue-400 font-mono">storage/app/backups/</code>.
                             </p>
                             <button
@@ -334,7 +334,7 @@ const exports = [
                     </div>
 
                     <p v-if="backups_total > backups.length" class="px-5 py-2.5 text-[11px] text-zinc-700 border-t border-zinc-800/40">
-                        {{ backups_total - backups.length }} older backup{{ backups_total - backups.length !== 1 ? 's' : '' }} not shown — still on disk in storage/app/backups/, only .sql backups are auto-pruned by the retention setting above.
+                        {{ backups_total - backups.length }} older backup{{ backups_total - backups.length !== 1 ? 's' : '' }} not shown — still on disk in storage/app/backups/, only database backups are auto-pruned by the retention setting above.
                     </p>
                 </div>
 
