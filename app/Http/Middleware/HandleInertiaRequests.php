@@ -28,6 +28,7 @@ use App\Services\SettingsService;
 use App\Services\Themes\ThemeResolver;
 use App\Services\Themes\ThemeSettingsResolver;
 use App\Services\TwoFactorPolicy;
+use App\Support\Analytics;
 use App\Support\Filters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -297,6 +298,8 @@ class HandleInertiaRequests extends Middleware
                 ? $this->adminNavFor($user)
                 : []),
             'registrationEnabled' => fn () => $this->settings->get('registration_enabled', '1') === '1',
+            // Google Analytics is on for this page, so the cookie banner is needed.
+            'cookieConsent' => fn () => rescue(fn () => Analytics::googleId($request) !== null, false, report: false),
             // Public (site header) links registered by enabled extensions.
             'publicNav' => fn () => $isAdminRoute ? [] : array_values(array_filter(
                 $this->publicNavigation->compose(),

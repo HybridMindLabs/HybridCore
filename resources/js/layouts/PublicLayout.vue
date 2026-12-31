@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, watchEffect } from 'vue';
+import CookieConsent from '@/components/Layout/CookieConsent.vue';
 import PublicBanners from '@/components/Layout/PublicBanners.vue';
 import PublicFooter from '@/components/Layout/PublicFooter.vue';
 import PublicHeader from '@/components/Layout/PublicHeader.vue';
@@ -50,5 +51,6 @@ onMounted(initTheme);
         <PublicFooter />
     </div>
 
+    <CookieConsent />
     <ToastManager />
 </template>

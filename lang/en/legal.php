@@ -18,4 +18,10 @@ return [
     'switcher_title' => 'The other policies',
     'reading_progress' => 'Reading progress',
     'back_to_top' => 'Back to top',
+    'consent_title' => 'Statistics cookies',
+    'consent_text' => 'We would like to use Google Analytics cookies to see which pages people visit. They are only set if you accept, and you can change your mind at any time.',
+    'consent_policy' => 'Cookie policy',
+    'consent_accept' => 'Accept',
+    'consent_reject' => 'Decline',
+    'consent_settings' => 'Cookie settings',
 ];

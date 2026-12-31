@@ -145,7 +145,7 @@ Payments are handled by the payment provider you choose at checkout (for example
 - **Steam and Discord**: only if you choose to sign in with them.
 - **Embedded videos**: YouTube videos load from youtube-nocookie.com and only send data to YouTube when you press play.
 - **Minecraft skins**: when you enter a Minecraft nickname in the shop, your browser loads its avatar from mc-heads.net.
-- **Visitor statistics**: if the site uses Plausible or Umami, they count visits without cookies and without storing your IP address.
+{analytics_privacy}
 
 Some of these companies are outside the European Economic Area. Where that is the case, the transfer is covered by an adequacy decision or the European Commission's standard contractual clauses.
 
@@ -183,7 +183,7 @@ MD;
         return <<<'MD'
 ## Short version
 
-{site_name} only uses cookies the site needs to work. We do not use advertising or tracking cookies, so we do not ask for cookie consent.
+{site_name} uses the cookies the site needs to work. {analytics_summary}
 
 ## Cookies
 
@@ -192,6 +192,7 @@ MD;
 | Session cookie (named after the site, ending in `_session`) | Keeps you signed in and remembers your cart | Until you close the browser, or {session_minutes} minutes without activity |
 | `XSRF-TOKEN` | Stops other sites from sending forms in your name | Same as the session |
 | `remember_web_…` | Keeps you signed in on this device, only if you tick "Remember me" | Up to 400 days, or until you sign out |
+{analytics_cookies}
 
 ## Saved in your browser
 

@@ -22,6 +22,31 @@
     @if ($analytics)
         <script defer nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" src="{{ $analytics['src'] }}" @foreach ($analytics['attributes'] as $name => $value) {{ $name }}="{{ $value }}" @endforeach></script>
     @endif
+    @php($googleAnalytics = \App\Support\Analytics::googleId())
+    @if ($googleAnalytics)
+        {{-- Consent Mode v2: everything denied until the visitor accepts in the cookie banner; gtag.js is not even fetched before that. --}}
+        <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('consent', 'default', {ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied'});
+            window.hcAnalytics = {
+                id: @json($googleAnalytics),
+                loaded: false,
+                load: function () {
+                    if (this.loaded) return;
+                    this.loaded = true;
+                    gtag('consent', 'update', {analytics_storage: 'granted'});
+                    var s = document.createElement('script');
+                    s.async = true;
+                    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(this.id);
+                    document.head.appendChild(s);
+                    gtag('js', new Date());
+                    gtag('config', this.id, {allow_google_signals: false, allow_ad_personalization_signals: false});
+                }
+            };
+            if (/(?:^|; )hc_consent=granted(?:;|$)/.test(document.cookie)) window.hcAnalytics.load();
+        </script>
+    @endif
 
     {{-- Fallback title only when the SSR head lacks one — some crawlers read the first <title> tag they find. --}}
     @if (! str_contains((string) app(\Inertia\Ssr\SsrState::class)->setPage($page)->dispatch()?->head, '<title'))

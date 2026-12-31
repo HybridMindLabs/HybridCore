@@ -47,6 +47,7 @@ export interface SharedPageProps {
     announcementBanner: AnnouncementBanner | null;
     impersonating: { name: string } | null;
     registrationEnabled: boolean;
+    cookieConsent?: boolean;
     twoFactorGraceDaysRemaining: number | null;
     [key: string]: unknown;
 }

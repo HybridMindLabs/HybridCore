@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
 import { computed } from 'vue';
 import SocialLinks from '@/components/UI/SocialLinks.vue';
+import { useCookieConsent } from '@/composables/useCookieConsent';
 import { useLocale } from '@/composables/useLocale';
 import { useTheme } from '@/composables/useTheme';
 import { safeUrl } from '@/lib/safeUrl';
@@ -52,6 +53,7 @@ const accountLinks = computed(() => {
 });
 
 const year = new Date().getFullYear().toString();
+const { reopen: reopenConsent } = useCookieConsent();
 
 const heading = computed(() => dark.value ? 'text-zinc-400' : 'text-zinc-500');
 const link = computed(() => dark.value ? 'text-zinc-500 hover:text-zinc-100' : 'text-zinc-500 hover:text-zinc-900');
@@ -163,6 +165,8 @@ const legal = computed(() => dark.value ? 'text-zinc-500 hover:text-zinc-400' : 
                         <Link v-for="p in legalPages" :key="p.slug" :href="`/legal/${p.slug}`"
                             class="text-[12px] transition-colors" :class="legal">{{ p.title }}</Link>
                     </template>
+                    <button v-if="page.props.cookieConsent" type="button" class="text-[12px] transition-colors" :class="legal"
+                        @click="reopenConsent">{{ t('legal.consent_settings') }}</button>
                 </nav>
             </div>
         </div>

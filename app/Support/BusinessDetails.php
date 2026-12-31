@@ -48,6 +48,6 @@ final class BusinessDetails
             $pairs['{'.$key.'}'] = $value === '' ? '(not provided yet)' : preg_replace('/\s*\R\s*/', ', ', $value);
         }
 
-        return strtr($text, $pairs);
+        return strtr($text, $pairs + Analytics::legalPlaceholders());
     }
 }

@@ -9,6 +9,8 @@ use App\Models\ServerSnapshot;
 use App\Models\User;
 use App\Services\SettingsService;
 use App\Support\Analytics;
+use App\Support\BusinessDetails;
+use Database\Seeders\LegalPageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -139,6 +141,34 @@ class SettingsPageTest extends TestCase
 
         $this->assertNull(Analytics::script(request()->create('/admin/settings')));
         $this->save(['analytics_provider' => 'plausible', 'analytics_site_id' => 'bad id <x>'])->assertSessionHasErrors('analytics_site_id');
+    }
+
+    public function test_google_analytics_waits_for_consent_and_updates_the_legal_texts(): void
+    {
+        $this->save(['analytics_provider' => 'google', 'analytics_site_id' => 'UA-1234'])->assertSessionHasErrors('analytics_site_id');
+        $this->save(['analytics_provider' => 'google', 'analytics_site_id' => 'G-ABC123XYZ'])->assertSessionHasNoErrors();
+
+        $public = $this->get('/');
+        $public->assertSee("gtag('consent', 'default'", false)
+            ->assertSee('"G-ABC123XYZ"', false)
+            // gtag.js is only injected by the inline loader after consent, never as a tag.
+            ->assertDontSee('src="https://www.googletagmanager.com', false)
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('cookieConsent', true));
+        $csp = (string) $public->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString('https://*.googletagmanager.com', $csp);
+        $this->assertStringContainsString('https://*.google-analytics.com', $csp);
+
+        $this->assertNull(Analytics::googleId(request()->create('/admin/settings')));
+
+        $seeder = new LegalPageSeeder;
+        $this->assertStringContainsString('`_ga`', BusinessDetails::fill($seeder->cookies()));
+        $this->assertStringContainsString('Google Analytics', BusinessDetails::fill($seeder->privacy()));
+
+        $this->save(['analytics_provider' => 'none']);
+        $cookies = BusinessDetails::fill($seeder->cookies());
+        $this->assertStringNotContainsString('_ga', $cookies);
+        $this->assertStringContainsString('we do not ask for cookie consent', $cookies);
+        $this->assertStringNotContainsString('{analytics_', $cookies.BusinessDetails::fill($seeder->privacy()));
     }
 
     public function test_old_notifications_are_pruned_by_the_retention_setting(): void

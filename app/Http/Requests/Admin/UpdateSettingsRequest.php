@@ -91,7 +91,8 @@ class UpdateSettingsRequest extends FormRequest
             'branding_logo_dark' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],
             'branding_favicon' => ['nullable', 'string', 'max:500', 'regex:#^(https://|/)#'],
             'analytics_provider' => ['nullable', Rule::in(Analytics::PROVIDERS)],
-            'analytics_site_id' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]*$/'],
+            'analytics_site_id' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._:-]*$/',
+                Rule::when($this->input('analytics_provider') === 'google', ['required', 'regex:'.Analytics::GOOGLE_ID_PATTERN])],
             'analytics_script_url' => ['nullable', 'url:https', 'max:500'],
         ];
     }
