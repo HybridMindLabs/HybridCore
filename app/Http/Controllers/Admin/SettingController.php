@@ -176,6 +176,7 @@ class SettingController extends Controller
     {
         $data = $request->validated();
         $before = $this->settings->all();
+        $legalBefore = BusinessDetails::placeholders();
 
         $this->settings->setMany([
             'app_name' => $data['app_name'],
@@ -253,6 +254,8 @@ class SettingController extends Controller
                 'announcement_banner_link' => $data['announcement_banner_link'] ?? '',
             ]);
         }
+
+        BusinessDetails::touchChangedPages($legalBefore);
 
         $changes = $this->diff($before, $this->settings->all());
         if ($changes !== []) {
@@ -350,7 +353,9 @@ class SettingController extends Controller
         }
 
         $before = $this->settings->all();
+        $legalBefore = BusinessDetails::placeholders();
         $this->settings->setMany($values);
+        BusinessDetails::touchChangedPages($legalBefore);
         $changes = $this->diff($before, $this->settings->all());
 
         if ($changes !== []) {
@@ -368,6 +373,7 @@ class SettingController extends Controller
         abort_unless($log->event === 'settings.updated' && is_array($log->properties['changes'] ?? null), 404);
 
         $restored = [];
+        $legalBefore = BusinessDetails::placeholders();
         foreach ($log->properties['changes'] as $key => $change) {
             if (! is_string($key) || ! is_array($change) || ($change['masked'] ?? true)) {
                 continue;
@@ -379,6 +385,7 @@ class SettingController extends Controller
             }
             $restored[] = $key;
         }
+        BusinessDetails::touchChangedPages($legalBefore);
 
         $this->activity->log('settings.reverted', 'Reverted settings: '.implode(', ', $restored), null, ['reverted_log' => $log->id]);
 

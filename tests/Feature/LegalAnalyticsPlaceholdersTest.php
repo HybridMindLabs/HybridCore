@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\LegalPage;
+use App\Services\SettingsService;
+use App\Support\BusinessDetails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -26,5 +28,21 @@ class LegalAnalyticsPlaceholdersTest extends TestCase
         $this->assertStringContainsString('{analytics_summary}', $cookies);
         $this->assertStringContainsString("sign out |\n{analytics_cookies}", $cookies);
         $this->assertSame('My own wording about statistics.', LegalPage::where('slug', 'privacy')->value('content'));
+    }
+
+    public function test_pages_whose_filled_text_changes_get_todays_date(): void
+    {
+        LegalPage::query()->delete();
+        $cookies = LegalPage::create(['slug' => 'cookies', 'title' => 'Cookies', 'is_system' => true, 'sort_order' => 1,
+            'content' => '{analytics_summary}', 'content_updated_at' => '2026-01-01']);
+        $terms = LegalPage::create(['slug' => 'terms', 'title' => 'Terms', 'is_system' => true, 'sort_order' => 2,
+            'content' => 'Run by {business_name}.', 'content_updated_at' => '2026-01-01']);
+
+        $before = BusinessDetails::placeholders();
+        app(SettingsService::class)->setMany(['analytics_provider' => 'google', 'analytics_site_id' => 'G-ABC123XYZ']);
+        BusinessDetails::touchChangedPages($before);
+
+        $this->assertSame(now()->format('Y-m-d'), $cookies->fresh()->content_updated_at->format('Y-m-d'));
+        $this->assertSame('2026-01-01', $terms->fresh()->content_updated_at->format('Y-m-d'));
     }
 }
