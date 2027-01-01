@@ -193,7 +193,7 @@ class DatabaseBackupService
             return 0;
         }
 
-        $files = glob($dir.'/'.self::FILENAME_PREFIX.'*.{sql,sql.gz}', GLOB_BRACE) ?: [];
+        $files = [...(glob($dir.'/'.self::FILENAME_PREFIX.'*.sql') ?: []), ...(glob($dir.'/'.self::FILENAME_PREFIX.'*.sql.gz') ?: [])];
         if (count($files) <= $keep) {
             return 0;
         }

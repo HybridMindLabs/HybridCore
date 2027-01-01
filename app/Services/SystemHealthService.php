@@ -261,7 +261,7 @@ class SystemHealthService
     /** @return array{label: string, status: string, detail: string, fix?: string, href?: string} */
     private function backupCheck(): array
     {
-        $files = glob(storage_path('app/backups/*.{sql,sql.gz}'), GLOB_BRACE) ?: [];
+        $files = [...(glob(storage_path('app/backups/*.sql')) ?: []), ...(glob(storage_path('app/backups/*.sql.gz')) ?: [])];
         $newest = $files === [] ? null : Carbon::createFromTimestamp(max(array_map('filemtime', $files)), config('app.timezone'));
         $days = ['daily' => 1, 'weekly' => 7, 'monthly' => 28][$this->settings->get('backup_schedule', 'off')] ?? null;
 

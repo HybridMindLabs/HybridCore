@@ -138,13 +138,14 @@ class Game extends Model
             return null;
         }
 
-        $files = glob("{$dir}/{$mapSlug}.{jpg,jpeg,png,webp,avif}", GLOB_BRACE);
-
-        if (empty($files)) {
-            return null;
+        // No GLOB_BRACE: Alpine's musl libc does not have it.
+        foreach (['jpg', 'jpeg', 'png', 'webp', 'avif'] as $ext) {
+            if (is_file("{$dir}/{$mapSlug}.{$ext}")) {
+                return asset("images/maps/{$gameSlug}/{$mapSlug}.{$ext}");
+            }
         }
 
-        return asset("images/maps/{$gameSlug}/".basename($files[0]));
+        return null;
     }
 
     /** @return HasMany<Server, $this> */
