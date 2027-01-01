@@ -7,6 +7,27 @@ conventions and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [0.18.0] — 2027-01-01
+
+### Added
+
+- add Google Analytics with a consent banner
+
+### Fixed
+
+- bump "last updated" when settings change a page
+- avoid GLOB_BRACE, which musl libc lacks
+- update packages with security advisories
+- raise contrast of inactive admin search filters
+- keep service heartbeats out of the cache
+
+### Changed
+
+- perf(backup): gzip dumps and skip telemetry table data
+- perf(pulse): trim on a schedule and sample cache events
+
+---
+
 ## [0.17.1] — 2026-12-25
 
 ### Changed
